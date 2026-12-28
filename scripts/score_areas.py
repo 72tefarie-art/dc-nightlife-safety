@@ -27,6 +27,7 @@ WEIGHTS = {  # severity by offense (assumption, tune as needed)
 }
 NIGHT_MULTIPLIER = 1.5
 PROPERTY = {"BURGLARY", "MOTOR VEHICLE THEFT", "THEFT F/AUTO", "THEFT/OTHER", "ARSON"}
+MULTI_EVENT_MULTIPLIER = 1.25  # block-day-shift proxy: several offenses at one block in one shift
 MIN_INCIDENTS = 100  # below this, flag the cluster as low volume
 MIN_RESIDENTS = 5000  # below this, a per-resident rate is unreliable, so no grade
 YEARS = 7            # 2020 to 2026
@@ -35,6 +36,11 @@ df = pd.read_csv(DATA, dtype={"year": str})
 df = df.dropna(subset=["cluster"])
 df["weight"] = df.offense.map(WEIGHTS).fillna(1) * df.night.map({True: NIGHT_MULTIPLIER, False: 1.0})
 df["is_property"] = df.offense.isin(PROPERTY)
+# Proxy for one event with several offenses: 2+ incidents on the same block, date and shift.
+# Victims are not in the data, so this is a rough signal, not a per-person count.
+event_key = df.block.fillna("") + "|" + df.report_date.dt.strftime("%Y-%m-%d") + "|" + df["shift"].fillna("")
+df["multi_event"] = event_key.map(event_key.value_counts()).gt(1)
+df["weight"] = df.weight * df.multi_event.map({True: MULTI_EVENT_MULTIPLIER, False: 1.0})
 
 g = df.groupby("cluster")
 scores = pd.DataFrame({

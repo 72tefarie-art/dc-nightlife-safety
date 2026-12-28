@@ -79,3 +79,13 @@ A plain web app stops tracking when the phone locks, and iOS Safari restricts ba
 - Open Data DC: https://opendata.dc.gov
 - Metropolitan Police Department (MPD) crime data via Open Data DC
 - DDOT Street Lights dataset via Open Data DC
+
+## Data and analysis
+
+- `data/raw/`: source CSVs for bias crimes, juvenile arrests, and the 2024–2026 incident files.
+- `data/processed/crime_2020_2026.csv`: one normalized dataset of 194,701 incidents for 2020–2026, built by `scripts/build_dataset.py`.
+- `scripts/analyze.py` and `scripts/analyze_other.py`: produce the tables in `results/`.
+- `results/REPORT.md`: written summary of findings and limitations.
+- `results/violent_night_2025_2026.geojson`: 2,098 points of violent night-time incidents, for the map app.
+
+Not in the repo: the 2020–2023 history export (about 160 MB per file, over GitHub's 100 MB file limit). `build_dataset.py` expects it at `/mnt/user-data/uploads/Crime_Incidents_-_2020.csv`. Its four copies were identical; each holds all years 2008–2026.

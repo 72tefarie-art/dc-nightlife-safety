@@ -1,0 +1,21 @@
+TYPE_OF_HATE_BIAS,2012,2013,2014,2015,2016,2017,2018,2019,2020,2021,2022,2023,2024,2025,2026
+Disability,1,0,1,0,1,1,0,1,0,0,0,2,0,0,0
+Disability; Sexual Orientation,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0
+Ethnicity/National Origin,5,3,3,3,13,40,49,61,29,51,30,46,53,50,9
+Ethnicity/National Origin; Homelessness,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0
+Ethnicity/National Origin; Race,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0
+Gender Identity/Expression,9,12,15,10,19,13,34,27,27,16,22,15,18,13,3
+Homelessness,0,0,2,0,1,0,1,0,0,0,3,0,0,0,0
+Personal Appearance,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0
+Political Affiliation,1,0,1,2,2,10,10,1,6,0,1,0,0,6,0
+Race,13,17,13,19,13,47,39,46,31,40,20,26,38,26,9
+Race; Ethnicity/National Origin; Gender Identity/Expression,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0
+Race; Sexual Orientation,0,0,0,0,0,0,0,0,0,0,1,0,3,0,0
+Religion,5,5,8,5,17,11,12,5,1,3,4,12,6,2,3
+Religion; Ethnicity/National Origin,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0
+Sex/Gender,0,0,0,0,0,0,0,2,0,1,0,1,0,0,0
+Sexual Orientation,46,31,27,27,40,55,60,60,38,38,45,40,24,30,17
+Sexual Orientation; Ethnicity/National Origin,0,0,0,0,0,0,0,0,0,0,0,1,2,0,0
+Sexual Orientation; Gender Identity/Expression,0,0,0,0,0,0,0,0,0,0,1,1,1,0,1
+Sexual Orientation; Personal Appearance,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0
+Sexual Orientation; Race,0,0,0,0,0,0,0,0,0,0,0,1,0,0,1

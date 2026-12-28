@@ -127,13 +127,36 @@ function scoreRoute(coords) {
   }
   return { hot, total, score: Math.round(100 * hot / Math.max(1, total)) };
 }
+// Decode Valhalla's encoded polyline (precision 6) into [lon, lat] pairs
+function decodePoly6(str) {
+  let i = 0, lat = 0, lng = 0; const out = [];
+  while (i < str.length) {
+    let b, sh = 0, res = 0;
+    do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+    lat += (res & 1) ? ~(res >> 1) : (res >> 1);
+    sh = 0; res = 0;
+    do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+    lng += (res & 1) ? ~(res >> 1) : (res >> 1);
+    out.push([lng / 1e6, lat / 1e6]);
+  }
+  return out;
+}
 async function fetchRoutes(a, b) {
-  const url = `https://router.project-osrm.org/route/v1/foot/${a[2]},${a[1]};${b[2]},${b[1]}?alternatives=true&geometries=geojson&overview=full`;
-  const r = await fetch(url);
+  const body = {
+    locations: [{ lat: a[1], lon: a[2] }, { lat: b[1], lon: b[2] }],
+    costing: "pedestrian", alternates: 2, units: "kilometers"
+  };
+  const r = await fetch("https://valhalla1.openstreetmap.de/route", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error("routing failed");
   const j = await r.json();
-  if (j.code !== "Ok" || !j.routes.length) throw new Error("no routes");
-  return j.routes.slice(0, 3).map(rt => ({ coords: rt.geometry.coordinates,
-    meters: Math.round(rt.distance), ...scoreRoute(rt.geometry.coordinates) }));
+  const trips = [j.trip, ...(j.alternates || []).map(x => x.trip)].filter(Boolean).slice(0, 3);
+  if (!trips.length) throw new Error("no routes");
+  return trips.map(t => {
+    const coords = decodePoly6(t.legs[0].shape);
+    return { coords, meters: Math.round(t.summary.length * 1000), ...scoreRoute(coords) };
+  });
 }
 function pickPair() {
   let a, b;
@@ -281,7 +304,7 @@ async function newRound() {
     document.getElementById("result").innerHTML =
       `<div>You are leaving <strong>${a[0]}</strong> station, heading to <strong>${b[0]}</strong>. There are three ways to walk there.</div>` +
       `<div class="muted" style="margin-top:6px">Choose Route 1, 2, or 3. Then you will walk it, and the guardian will narrate what you pass.</div>`;
-    document.querySelectorAll("button[data-r]").forEach(bt => bt.disabled = false);
+    [0, 1, 2].forEach(i => { const bt = document.getElementById("b" + i); if (bt) bt.disabled = !options[i]; });
     [0, 1, 2].forEach(i => { const b = document.getElementById("b" + i); if (b && options[i]) b.style.borderColor = options[i].color; });
     drawOptions();
     const all = options.flatMap(o => o.coords);

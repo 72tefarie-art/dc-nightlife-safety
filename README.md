@@ -97,3 +97,10 @@ Not in the repo: the 2020–2023 history export (about 160 MB per file, over Git
 Test: a route that runs through the densest incident cluster scored 15 incidents, against 1 for a route 0.8 km away.
 
 Limits: it does not yet use streetlight data, and it needs a list of candidate routes as coordinates. Live routes would come from the Google Maps Directions API.
+
+## Neighborhood names and lighting
+
+- `results/violent_night_by_cluster_named.csv`: violent night-time incidents per cluster, 2020–2026, with neighborhood names from Open Data DC's Neighborhood Clusters file.
+- `results/violent_night_lighting_by_cluster.csv`: for each cluster, how far incidents sit from the nearest active street light (from Street_Lights.csv).
+- Finding: 99% of violent night-time incidents are within about 150 feet of an active light, so distance-to-light gaps alone do not separate safer from riskier blocks. Use lighting as a tiebreaker, not a filter.
+- `Specialty_Lighting.csv` (guide signs, arches, building lights) is not street lighting and is not used.

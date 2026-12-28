@@ -49,9 +49,12 @@ pop = pd.read_csv(ROOT / "results" / "cluster_population.csv").set_index("NEIGHB
 scores["population"] = scores.index.map(pop)
 scores["violent_per_100k_per_year"] = g.violent.sum() / YEARS / scores.population * 100000
 scores["total_per_100k_per_year"] = scores.incidents / YEARS / scores.population * 100000
-scores["percentile"] = scores.weighted_per_year.rank(pct=True)  # raw-count grade (favors busy areas)
+scores["weighted_per_100k_per_year"] = scores.weighted_per_year / scores.population * 100000
+# Grade on the per-resident score. Clusters with no residents (parks, base) get no grade.
+scores["percentile"] = scores.weighted_per_100k_per_year.rank(pct=True)
 scores["grade"] = pd.cut(scores.percentile, [0, 0.2, 0.4, 0.6, 0.8, 1.0],
                          labels=["A", "B", "C", "D", "F"], include_lowest=True).astype(str)
+scores.loc[scores.population.isna(), "grade"] = "n/a (no residents)"
 scores["low_volume"] = scores.incidents < MIN_INCIDENTS
 top = (df.groupby(["cluster", "offense"]).size().reset_index(name="n")
          .sort_values("n", ascending=False).drop_duplicates("cluster"))
@@ -60,20 +63,20 @@ scores["top_offense"] = scores.index.map(top.set_index("cluster").offense)
 names = pd.read_csv(ROOT / "data" / "raw" / "Neighborhood_Clusters.csv", encoding="utf-8-sig") \
     .rename(columns={"NAME": "cluster", "NBH_NAMES": "neighborhoods"}).set_index("cluster").neighborhoods
 scores["area"] = scores.index.map(names)
-scores = scores.reset_index().sort_values("weighted_per_year", ascending=False)
+scores = scores.reset_index().sort_values("weighted_per_100k_per_year", ascending=False, na_position="last")
 scores.round(1).to_csv(OUT_CSV, index=False)
 
 OUT_MD.parent.mkdir(exist_ok=True)
 lines = ["# Area scores (private)", "",
-         "Grades are relative to other DC clusters. Raw counts favor busy areas. See `scripts/score_areas.py` for the method and weights.", "",
-         "| Grade | Cluster | Area | Population | Violent /100k/yr | Weighted/yr | Violent % | Property % | Night % | Top offense | Low volume |",
+         "Grades use weighted incidents per 100k residents, relative to other DC clusters. Population is from ACS tracts. See `scripts/score_areas.py` for the method and weights.", "",
+         "| Grade | Cluster | Area | Population | Violent /100k/yr | Weighted /100k/yr | Violent % | Property % | Night % | Top offense | Low volume |",
          "|---|---|---|---|---|---|---|---|---|---|---|"]
 for r in scores.itertuples():
     lines.append(f"| {r.grade} | {r.cluster} | {r.area} | {r.population:,.0f} | {r.violent_per_100k_per_year:.0f} | "
-                 f"{r.weighted_per_year:.0f} | {r.violent_share_pct:.1f} | {r.property_share_pct:.1f} | "
+                 f"{r.weighted_per_100k_per_year:.0f} | {r.violent_share_pct:.1f} | {r.property_share_pct:.1f} | "
                  f"{r.night_share_pct:.1f} | {r.top_offense} | {'yes' if r.low_volume else ''} |")
 OUT_MD.write_text("\n".join(lines) + "\n")
-print(scores[["grade", "cluster", "area", "violent_per_100k_per_year", "violent_share_pct", "top_offense"]]
+print(scores[["grade", "cluster", "area", "weighted_per_100k_per_year", "violent_per_100k_per_year"]]
       .head(8).round(1).to_string(index=False))
 print("...")
 print(scores[["grade", "cluster", "area", "violent_per_100k_per_year"]].tail(4).round(1).to_string(index=False))

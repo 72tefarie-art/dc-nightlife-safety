@@ -1,0 +1,72 @@
+"""Score and grade DC neighborhood clusters by the kind of crime they have.
+
+Method (all weights are assumptions you can change in WEIGHTS below):
+1. Each incident gets a severity weight by offense type.
+2. Night-time (MIDNIGHT shift) incidents get an extra multiplier.
+3. Each cluster's weighted score is the average per year over 2020-2026.
+4. Clusters are graded A to F by percentile across all clusters, so a grade
+   means "relative to other DC clusters", not an absolute safety rating.
+5. Each cluster gets a crime profile: share violent, share property, share at night.
+
+Raw counts favor busy areas. No population data is used here, so this is not a
+per-resident rate. Outputs: results/area_scores.csv and private/area_scores.md.
+"""
+from pathlib import Path
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "processed" / "crime_2020_2026.csv"
+NAMES = ROOT / "results" / "violent_night_by_cluster_named.csv"
+OUT_CSV = ROOT / "results" / "area_scores.csv"
+OUT_MD = ROOT / "private" / "area_scores.md"
+
+WEIGHTS = {  # severity by offense (assumption, tune as needed)
+    "HOMICIDE": 10, "SEX ABUSE": 8, "ASSAULT W/DANGEROUS WEAPON": 6,
+    "ROBBERY": 5, "BURGLARY": 3, "ARSON": 3,
+    "MOTOR VEHICLE THEFT": 2, "THEFT F/AUTO": 2, "THEFT/OTHER": 1,
+}
+NIGHT_MULTIPLIER = 1.5
+PROPERTY = {"BURGLARY", "MOTOR VEHICLE THEFT", "THEFT F/AUTO", "THEFT/OTHER", "ARSON"}
+MIN_INCIDENTS = 100  # below this, flag the cluster as low volume
+YEARS = 7            # 2020 to 2026
+
+df = pd.read_csv(DATA, dtype={"year": str})
+df = df.dropna(subset=["cluster"])
+df["weight"] = df.offense.map(WEIGHTS).fillna(1) * df.night.map({True: NIGHT_MULTIPLIER, False: 1.0})
+df["is_property"] = df.offense.isin(PROPERTY)
+
+g = df.groupby("cluster")
+scores = pd.DataFrame({
+    "incidents": g.size(),
+    "weighted_total": g.weight.sum(),
+    "violent_share_pct": g.violent.mean() * 100,
+    "property_share_pct": g.is_property.mean() * 100,
+    "night_share_pct": g.night.mean() * 100,
+})
+scores["weighted_per_year"] = scores.weighted_total / YEARS
+scores["percentile"] = scores.weighted_per_year.rank(pct=True)
+scores["grade"] = pd.cut(scores.percentile, [0, 0.2, 0.4, 0.6, 0.8, 1.0],
+                         labels=["A", "B", "C", "D", "F"], include_lowest=True).astype(str)
+scores["low_volume"] = scores.incidents < MIN_INCIDENTS
+top = (df.groupby(["cluster", "offense"]).size().reset_index(name="n")
+         .sort_values("n", ascending=False).drop_duplicates("cluster"))
+scores["top_offense"] = scores.index.map(top.set_index("cluster").offense)
+
+names = pd.read_csv(NAMES).set_index("cluster").neighborhoods
+scores["area"] = scores.index.map(names)
+scores = scores.reset_index().sort_values("weighted_per_year", ascending=False)
+scores.round(1).to_csv(OUT_CSV, index=False)
+
+OUT_MD.parent.mkdir(exist_ok=True)
+lines = ["# Area scores (private)", "",
+         "Grades are relative to other DC clusters. Raw counts favor busy areas. See `scripts/score_areas.py` for the method and weights.", "",
+         "| Grade | Cluster | Area | Weighted/yr | Violent % | Property % | Night % | Top offense | Low volume |",
+         "|---|---|---|---|---|---|---|---|---|"]
+for r in scores.itertuples():
+    lines.append(f"| {r.grade} | {r.cluster} | {r.area} | {r.weighted_per_year:.0f} | {r.violent_share_pct:.1f} | "
+                 f"{r.property_share_pct:.1f} | {r.night_share_pct:.1f} | {r.top_offense} | {'yes' if r.low_volume else ''} |")
+OUT_MD.write_text("\n".join(lines) + "\n")
+print(scores[["grade", "cluster", "area", "weighted_per_year", "violent_share_pct", "top_offense"]]
+      .head(8).round(1).to_string(index=False))
+print("...")
+print(scores[["grade", "cluster", "area", "weighted_per_year"]].tail(4).round(1).to_string(index=False))

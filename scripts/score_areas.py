@@ -28,6 +28,7 @@ WEIGHTS = {  # severity by offense (assumption, tune as needed)
 NIGHT_MULTIPLIER = 1.5
 PROPERTY = {"BURGLARY", "MOTOR VEHICLE THEFT", "THEFT F/AUTO", "THEFT/OTHER", "ARSON"}
 MIN_INCIDENTS = 100  # below this, flag the cluster as low volume
+MIN_RESIDENTS = 5000  # below this, a per-resident rate is unreliable, so no grade
 YEARS = 7            # 2020 to 2026
 
 df = pd.read_csv(DATA, dtype={"year": str})
@@ -51,10 +52,12 @@ scores["violent_per_100k_per_year"] = g.violent.sum() / YEARS / scores.populatio
 scores["total_per_100k_per_year"] = scores.incidents / YEARS / scores.population * 100000
 scores["weighted_per_100k_per_year"] = scores.weighted_per_year / scores.population * 100000
 # Grade on the per-resident score. Clusters with no residents (parks, base) get no grade.
-scores["percentile"] = scores.weighted_per_100k_per_year.rank(pct=True)
+eligible = scores.population.ge(MIN_RESIDENTS)
+scores["percentile"] = scores.weighted_per_100k_per_year.where(eligible).rank(pct=True)
 scores["grade"] = pd.cut(scores.percentile, [0, 0.2, 0.4, 0.6, 0.8, 1.0],
                          labels=["A", "B", "C", "D", "F"], include_lowest=True).astype(str)
 scores.loc[scores.population.isna(), "grade"] = "n/a (no residents)"
+scores.loc[scores.population.lt(MIN_RESIDENTS), "grade"] = "n/a (too few residents)"
 scores["low_volume"] = scores.incidents < MIN_INCIDENTS
 top = (df.groupby(["cluster", "offense"]).size().reset_index(name="n")
          .sort_values("n", ascending=False).drop_duplicates("cluster"))

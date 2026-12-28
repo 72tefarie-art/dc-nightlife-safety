@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardian Angle: DC crime by area</title>
+<style>
+:root{--ink:#1d1d1f;--muted:#6b6b70;--line:#e5e5ea;--bar:#3b5bdb;--bar2:#a5b4fc;--bg:#fafafa}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:20px;margin:36px 0 8px}
+.sub{color:var(--muted);margin:0 0 20px}
+.note{background:#fff8e1;border:1px solid #f5e08a;border-radius:8px;padding:12px 14px;font-size:14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px}
+.row{display:grid;grid-template-columns:120px 1fr 90px;gap:10px;align-items:center;padding:6px 0;font-size:14px}
+.row .label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{height:14px;border-radius:4px;background:var(--bar)}
+.bar.alt{background:var(--bar2)}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.years{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:200px}
+.col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:12px}
+.col .stack{width:100%;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.col .v{background:var(--bar)}.col .t{background:var(--bar2)}
+.legend{font-size:13px;color:var(--muted);margin:8px 0}
+input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;margin:8px 0 12px}
+footer{color:var(--muted);font-size:13px;margin-top:40px}
+</style></head>
+<body><main>
+<h1>Guardian Angle: DC crime by area</h1>
+<p class="sub">Reported incidents from MPD data, 2020 to 2026. Counts only, not per-person risk.</p>
+<div class="note"><strong>Read this first.</strong> These are reported incidents, not your chance of being a victim. Busy areas have more incidents because more people pass through them. 2026 is a partial year. Crime reports arrive late, so recent counts may rise.</div>
+
+<h2>Incidents by year</h2>
+<div class="card">
+  <div class="legend">Dark bar: all incidents. Light bar: violent incidents (homicide, sex abuse, assault with a dangerous weapon, robbery).</div>
+  <div class="years" id="years"></div>
+</div>
+
+<h2>Violent night-time incidents by neighborhood</h2>
+<p class="sub">Night means the MIDNIGHT shift, about 11 PM to 7 AM. Totals cover 2020 to 2026.</p>
+<div class="card">
+  <input id="filter" placeholder="Filter by neighborhood name">
+  <div id="clusters"></div>
+</div>
+
+<footer>Source: DC Metropolitan Police Department incident data via Open Data DC; neighborhood clusters from DC Office of Planning. Built from the Guardian Angle repo.</footer>
+</main>
+<script>
+const DATA = {"yearly": [{"year": "2020", "total": 27937, "violent": 4006, "violent_share_pct": 14.3}, {"year": "2021", "total": 28310, "violent": 4108, "violent_share_pct": 14.5}, {"year": "2022", "total": 27160, "violent": 3838, "violent_share_pct": 14.1}, {"year": "2023", "total": 34243, "violent": 5332, "violent_share_pct": 15.6}, {"year": "2024", "total": 30193, "violent": 3466, "violent_share_pct": 11.5}, {"year": "2025", "total": 24145, "violent": 2487, "violent_share_pct": 10.3}, {"year": "2026", "total": 22713, "violent": 2759, "violent_share_pct": 12.1}], "clusters": [{"name": "Cluster 39", "area": "Congress Heights, Bellevue, Washington Highlands", "count": 1040}, {"name": "Cluster 2", "area": "Columbia Heights, Mt. Pleasant, Pleasant Plains, Park View", "count": 841}, {"name": "Cluster 3", "area": "Howard University, Le Droit Park, Cardozo/Shaw", "count": 682}, {"name": "Cluster 25", "area": "Union Station, Stanton Park, Kingman Park", "count": 675}, {"name": "Cluster 23", "area": "Ivy City, Arboretum, Trinidad, Carver Langston", "count": 579}, {"name": "Cluster 21", "area": "Edgewood, Bloomingdale, Truxton Circle, Eckington", "count": 525}, {"name": "Cluster 34", "area": "Twining, Fairlawn, Randle Highlands, Penn Branch, Fort Davis Park, Fort Dupont", "count": 497}, {"name": "Cluster 18", "area": "Brightwood Park, Crestwood, Petworth", "count": 470}, {"name": "Cluster 32", "area": "River Terrace, Benning, Greenway, Dupont Park", "count": 442}, {"name": "Cluster 33", "area": "Capitol View, Marshall Heights, Benning Heights", "count": 441}, {"name": "Cluster 8", "area": "Downtown, Chinatown, Penn Quarters, Mount Vernon Square, North Capitol Street", "count": 392}, {"name": "Cluster 38", "area": "Douglas, Shipley Terrace", "count": 391}, {"name": "Cluster 31", "area": "Deanwood, Burrville, Grant Park, Lincoln Heights, Fairmont Heights", "count": 380}, {"name": "Cluster 22", "area": "Brookland, Brentwood, Langdon", "count": 337}, {"name": "Cluster 6", "area": "Dupont Circle, Connecticut Avenue/K Street", "count": 328}, {"name": "Cluster 26", "area": "Capitol Hill, Lincoln Park", "count": 319}, {"name": "Cluster 7", "area": "Shaw, Logan Circle", "count": 311}, {"name": "Cluster 36", "area": "Woodland/Fort Stanton, Garfield Heights, Knox Hill", "count": 274}, {"name": "Cluster 30", "area": "Mayfair, Hillbrook, Mahaning Heights", "count": 255}, {"name": "Cluster 17", "area": "Takoma, Brightwood, Manor Park", "count": 237}, {"name": "Cluster 37", "area": "Sheridan, Barry Farm, Buena Vista", "count": 236}, {"name": "Cluster 9", "area": "Southwest Employment Area, Southwest/Waterfront, Fort McNair, Buzzard Point", "count": 209}, {"name": "Cluster 28", "area": "Historic Anacostia", "count": 190}, {"name": "Cluster 1", "area": "Kalorama Heights, Adams Morgan, Lanier Heights", "count": 189}, {"name": "Cluster 27", "area": "Near Southeast, Navy Yard", "count": 175}, {"name": "Cluster 19", "area": "Lamont Riggs, Queens Chapel, Fort Totten, Pleasant Hill", "count": 172}, {"name": "Cluster 35", "area": "Fairfax Village, Naylor Gardens, Hillcrest, Summit Park", "count": 148}, {"name": "Cluster 24", "area": "Woodridge, Fort Lincoln, Gateway", "count": 124}, {"name": "Cluster 20", "area": "North Michigan Park, Michigan Park, University Heights", "count": 95}, {"name": "Cluster 5", "area": "West End, Foggy Bottom, GWU", "count": 59}, {"name": "Cluster 4", "area": "Georgetown, Burleith/Hillandale", "count": 47}, {"name": "Cluster 11", "area": "Friendship Heights, American University Park, Tenleytown", "count": 35}, {"name": "Cluster 29", "area": "Eastland Gardens, Kenilworth", "count": 35}, {"name": "Cluster 43", "area": "Saint Elizabeths", "count": 34}, {"name": "Cluster 15", "area": "Cleveland Park, Woodley Park, Massachusetts Avenue Heights, Woodland-Normanstone Terrace", "count": 33}, {"name": "Cluster 14", "area": "Cathedral Heights, McLean Gardens, Glover Park", "count": 33}, {"name": "Cluster 12", "area": "North Cleveland Park, Forest Hills, Van Ness", "count": 32}, {"name": "Cluster 44", "area": "Joint Base Anacostia-Bolling", "count": 18}, {"name": "Cluster 16", "area": "Colonial Village, Shepherd Park, North Portal Estates", "count": 14}, {"name": "Cluster 45", "area": "National Mall, Potomac River", "count": 13}, {"name": "Cluster 10", "area": "Hawthorne, Barnaby Woods, Chevy Chase", "count": 13}, {"name": "Cluster 40", "area": "Walter Reed", "count": 10}, {"name": "Cluster 13", "area": "Spring Valley, Palisades, Wesley Heights, Foxhall Crescent, Foxhall Village, Georgetown Reservoir", "count": 8}, {"name": "Cluster 46", "area": "Arboretum, Anacostia River", "count": 4}, {"name": "Cluster 41", "area": "Rock Creek Park", "count": 1}]};
+
+const years = document.getElementById("years");
+const maxTotal = Math.max(...DATA.yearly.map(d => d.total));
+for (const y of DATA.yearly) {
+  const col = document.createElement("div"); col.className = "col";
+  const stack = document.createElement("div"); stack.className = "stack";
+  const total = document.createElement("div"); total.className = "v";
+  total.style.height = (100 * y.total / maxTotal) + "%";
+  total.title = y.total.toLocaleString() + " total";
+  const viol = document.createElement("div"); viol.className = "t";
+  viol.style.height = (100 * y.violent / maxTotal) + "%";
+  viol.title = y.violent.toLocaleString() + " violent";
+  stack.append(total, viol);
+  const label = document.createElement("div");
+  label.textContent = y.year + (y.year === "2026" ? "*" : "");
+  label.style.marginTop = "4px";
+  const count = document.createElement("div");
+  count.textContent = y.total.toLocaleString();
+  count.style.color = "var(--muted)";
+  col.append(count, stack, label);
+  years.append(col);
+}
+const note = document.createElement("div");
+note.className = "legend"; note.textContent = "* 2026 is partial, through Dec. 26.";
+years.parentElement.append(note);
+
+const clusters = DATA.clusters.filter(c => c.count > 0).sort((a, b) => b.count - a.count);
+const maxC = clusters[0].count;
+const list = document.getElementById("clusters");
+function render(q) {
+  list.innerHTML = "";
+  const term = q.trim().toLowerCase();
+  for (const c of clusters) {
+    const hay = (c.name + " " + c.area).toLowerCase();
+    if (term && !hay.includes(term)) continue;
+    const row = document.createElement("div"); row.className = "row";
+    const label = document.createElement("div"); label.className = "label";
+    label.textContent = c.area || c.name; label.title = c.name + ": " + c.area;
+    const barWrap = document.createElement("div");
+    const bar = document.createElement("div"); bar.className = "bar";
+    bar.style.width = (100 * c.count / maxC) + "%";
+    barWrap.append(bar);
+    const num = document.createElement("div"); num.className = "num";
+    num.textContent = c.count.toLocaleString();
+    row.append(label, barWrap, num);
+    list.append(row);
+  }
+}
+document.getElementById("filter").addEventListener("input", e => render(e.target.value));
+render("");
+</script></body></html>

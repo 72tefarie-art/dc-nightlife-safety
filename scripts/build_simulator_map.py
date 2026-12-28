@@ -72,7 +72,7 @@ button:disabled{opacity:.5;cursor:default}
 <div class="note"><strong>Practice only.</strong> Routes are scored by reported violent night-time incidents (2025 to 2026) in each area they cross. It is a teaching tool, not a live safety signal.</div>
 <div class="card" id="trip">Round <strong id="round">1</strong> of 6. Score: <strong id="score">0</strong></div>
 <div class="routes">
-<button data-r="0">Route 1</button><button data-r="1">Route 2</button><button data-r="2">Route 3</button>
+<button data-r="0" id="b0">Route 1</button><button data-r="1" id="b1">Route 2</button><button data-r="2" id="b2">Route 3</button>
 </div>
 <canvas id="scene" width="540" height="300"></canvas>
 <div class="card" id="walkline" style="min-height:2.5em"></div>
@@ -89,7 +89,11 @@ L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
 const layers = L.layerGroup().addTo(map);
-const COLORS = ["#3b5bdb", "#2f9e44", "#e8590c"];
+const RISK_COLORS = ["#2f9e44", "#f59f00", "#e03131"];
+function colorByRisk(list) {
+  const order = list.map((o, idx) => ({ idx, score: o.score })).sort((a, b) => a.score - b.score);
+  order.forEach((o, rank) => { list[o.idx].color = RISK_COLORS[rank]; });
+}
 let round = 1, score = 0, options = [], picked = -1, walker = null;
 
 // Shade the grid cells with reports so the risk is visible under the streets
@@ -99,7 +103,7 @@ let round = 1, score = 0, options = [], picked = -1, walker = null;
     const v = Math.min(1, G[j][i] / SCALE);
     if (v <= 0) continue;
     const s = B[0] + i * dlat, w = B[2] + j * dlon;
-    L.rectangle([[s, w], [s + dlat, w + dlon]], {stroke: false, fillColor: "#dc3c3c",
+    L.rectangle([[s, w], [s + dlat, w + dlon]], {stroke: false, fillColor: "#e03131",
       fillOpacity: 0.08 + 0.45 * v, interactive: false}).addTo(layers);
   }
 })();
@@ -140,12 +144,14 @@ function pickPair() {
 function drawOptions() {
   layers.eachLayer(l => { if (l.options && l.options.isRoute) layers.removeLayer(l); });
   options.forEach((o, idx) => {
-    const line = L.polyline(o.coords.map(([x, y]) => [y, x]), {
-      color: COLORS[idx], weight: picked === idx ? 7 : 4,
-      opacity: picked === -1 || picked === idx ? 0.95 : 0.4, isRoute: true
+    const latlngs = o.coords.map(([x, y]) => [y, x]);
+    const hit = L.polyline(latlngs, {color: "#000", weight: 22, opacity: 0, isRoute: true}).addTo(layers);
+    hit.on("click", () => choose(idx));
+    hit.bindTooltip(`Route ${idx + 1}`);
+    L.polyline(latlngs, {
+      color: o.color, weight: picked === idx ? 8 : 5,
+      opacity: picked === -1 || picked === idx ? 0.95 : 0.4, isRoute: true, interactive: false
     }).addTo(layers);
-    line.on("click", () => choose(idx));
-    line.bindTooltip(`Route ${idx + 1}`);
   });
 }
 function sectionNote(coords, k) {
@@ -270,11 +276,13 @@ async function newRound() {
   try {
     const [a, b] = pickPair();
     options = await fetchRoutes(a, b);
+    colorByRisk(options);
     document.getElementById("trip").innerHTML = `Round <strong>${round}</strong> of 6, from ${a[0]} to ${b[0]}. Score: <strong>${score}</strong>`;
     document.getElementById("result").innerHTML =
       `<div>You are leaving <strong>${a[0]}</strong> station, heading to <strong>${b[0]}</strong>. There are three ways to walk there.</div>` +
       `<div class="muted" style="margin-top:6px">Choose Route 1, 2, or 3. Then you will walk it, and the guardian will narrate what you pass.</div>`;
     document.querySelectorAll("button[data-r]").forEach(bt => bt.disabled = false);
+    [0, 1, 2].forEach(i => { const b = document.getElementById("b" + i); if (b && options[i]) b.style.borderColor = options[i].color; });
     drawOptions();
     const all = options.flatMap(o => o.coords);
     map.fitBounds(L.latLngBounds(all.map(([x, y]) => [y, x])), {padding: [30, 30]});

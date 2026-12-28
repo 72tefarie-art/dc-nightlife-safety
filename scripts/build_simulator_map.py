@@ -88,6 +88,8 @@ const map = L.map("map").setView([38.9, -77.02], 13);
 L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
 }).addTo(map);
+map.createPane("heat"); map.getPane("heat").style.zIndex = 400; map.getPane("heat").style.pointerEvents = "none";
+map.createPane("routes"); map.getPane("routes").style.zIndex = 650;
 const layers = L.layerGroup().addTo(map);
 const RISK_COLORS = ["#2f9e44", "#f59f00", "#e03131"];
 function colorByRisk(list) {
@@ -104,7 +106,7 @@ let round = 1, score = 0, options = [], picked = -1, walker = null;
     if (v <= 0) continue;
     const s = B[0] + i * dlat, w = B[2] + j * dlon;
     L.rectangle([[s, w], [s + dlat, w + dlon]], {stroke: false, fillColor: "#e03131",
-      fillOpacity: 0.08 + 0.45 * v, interactive: false}).addTo(layers);
+      fillOpacity: 0.06 + 0.35 * v, interactive: false, pane: "heat"}).addTo(layers);
   }
 })();
 
@@ -168,12 +170,12 @@ function drawOptions() {
   layers.eachLayer(l => { if (l.options && l.options.isRoute) layers.removeLayer(l); });
   options.forEach((o, idx) => {
     const latlngs = o.coords.map(([x, y]) => [y, x]);
-    const hit = L.polyline(latlngs, {color: "#000", weight: 22, opacity: 0, isRoute: true}).addTo(layers);
+    const hit = L.polyline(latlngs, {color: "#000", weight: 26, opacity: 0.01, isRoute: true, pane: "routes"}).addTo(layers);
     hit.on("click", () => choose(idx));
     hit.bindTooltip(`Route ${idx + 1}`);
     L.polyline(latlngs, {
       color: o.color, weight: picked === idx ? 8 : 5,
-      opacity: picked === -1 || picked === idx ? 0.95 : 0.4, isRoute: true, interactive: false
+      opacity: picked === -1 || picked === idx ? 0.95 : 0.4, isRoute: true, interactive: false, pane: "routes"
     }).addTo(layers);
   });
 }

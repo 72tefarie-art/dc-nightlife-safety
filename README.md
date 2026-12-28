@@ -89,3 +89,11 @@ A plain web app stops tracking when the phone locks, and iOS Safari restricts ba
 - `results/violent_night_2025_2026.geojson`: 2,098 points of violent night-time incidents, for the map app.
 
 Not in the repo: the 2020–2023 history export (about 160 MB per file, over GitHub's 100 MB file limit). `build_dataset.py` expects it at `/mnt/user-data/uploads/Crime_Incidents_-_2020.csv`. Its four copies were identical; each holds all years 2008–2026.
+
+## Route scoring (prototype)
+
+`scripts/route_score.py` scores candidate walking routes by the number of recent violent night-time incidents within about 100 feet of each route. Lower is safer.
+
+Test: a route that runs through the densest incident cluster scored 15 incidents, against 1 for a route 0.8 km away.
+
+Limits: it does not yet use streetlight data, and it needs a list of candidate routes as coordinates. Live routes would come from the Google Maps Directions API.

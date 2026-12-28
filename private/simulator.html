@@ -27,6 +27,7 @@ button:disabled{opacity:.5;cursor:default}
 <div class="routes">
 <button data-r="0">Route 1</button><button data-r="1">Route 2</button><button data-r="2">Route 3</button>
 </div>
+<div class="card" id="walkline" style="min-height:2.5em"></div>
 <div class="card" id="result">Pick the route you would walk. The guardian will show what it crossed.</div>
 <button id="next" style="margin-top:8px;width:100%" disabled>Next round</button>
 <p class="muted">Routes from OpenStreetMap's routing service. Station locations are approximate.</p>
@@ -99,13 +100,25 @@ function drawOptions() {
     line.bindTooltip(`Route ${idx + 1}`);
   });
 }
+function sectionNote(coords, k) {
+  const [lon, lat] = coords[k];
+  const [i, j] = cellOf(lat, lon);
+  const v = G[j][i] / SCALE;
+  if (v >= 0.5) return "You are passing a section with several reports in 2025 and 2026. Keep to busy, lit streets and keep moving.";
+  if (v > 0) return "A section with a few reports in 2025 and 2026. Stay alert.";
+  return "A quieter section, with few or no reports in 2025 and 2026.";
+}
 function animateWalk(coords) {
   if (walker) cancelAnimationFrame(walker);
+  const panel = document.getElementById("walkline");
   const marker = L.circleMarker([coords[0][1], coords[0][0]], {radius: 8, color: "#1d1d1f", fillColor: "#fff", fillOpacity: 1, weight: 3, isRoute: true}).addTo(layers);
   let k = 0;
   const step = () => {
     k = Math.min(coords.length - 1, k + 1);
     marker.setLatLng([coords[k][1], coords[k][0]]);
+    if (k % 20 === 0 || k === coords.length - 1) {
+      panel.textContent = k === coords.length - 1 ? "You have arrived." : sectionNote(coords, k);
+    }
     if (k < coords.length - 1) walker = requestAnimationFrame(step);
     else walker = null;
   };
@@ -142,7 +155,9 @@ async function newRound() {
     const [a, b] = pickPair();
     options = await fetchRoutes(a, b);
     document.getElementById("trip").innerHTML = `Round <strong>${round}</strong> of 6, from ${a[0]} to ${b[0]}. Score: <strong>${score}</strong>`;
-    document.getElementById("result").textContent = "Pick the route you would walk. The guardian will show what it crossed.";
+    document.getElementById("result").innerHTML =
+      `<div>You are leaving <strong>${a[0]}</strong> station, heading to <strong>${b[0]}</strong>. There are three ways to walk there.</div>` +
+      `<div class="muted" style="margin-top:6px">Choose Route 1, 2, or 3. Then you will walk it, and the guardian will narrate what you pass.</div>`;
     document.querySelectorAll("button[data-r]").forEach(bt => bt.disabled = false);
     drawOptions();
     const all = options.flatMap(o => o.coords);

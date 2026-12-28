@@ -1,8 +1,18 @@
-# DC Nightlife Safety Planner (concept)
+# Guardian Angle (concept)
 
-A planning idea for choosing DC bars and restaurants that are safe to reach by public transit, and for a possible web app that helps you stay on well-lit, active routes after dark.
+Guardian Angle is a planning idea for choosing DC bars and restaurants that are safe to reach by public transit, and for a possible web app that helps you stay on well-lit, active routes after dark.
 
 This repo started as a brainstorm. The original conversation is kept in [`docs/original-conversation.txt`](docs/original-conversation.txt).
+
+## The guardian
+
+Guardian Angle is the app's guide. It is a calm, watchful presence that helps you get from the Metro to the door and back without drama.
+
+- **Role:** a route guide, not a companion. It suggests safer paths, explains why in one plain sentence, and then gets out of the way.
+- **Voice:** short and reassuring. For example, "Take the lit avenue one block over," or "Good route. Stay on Wisconsin Ave." It never uses alarm language.
+- **Signals:** a soft chime or double vibration, as in the design principles below. It speaks rarely, and only when a change matters.
+- **Boundaries:** it does not track you beyond the trip, does not share location, and does not pretend to be a person. Users can switch the voice off and still get route scoring.
+- **Emergencies:** it always points to 911 and does not try to handle an emergency itself.
 
 ## The problem
 

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardian Angle: Night Walk Simulator (fictional city)</title>
+<style>
+:root{--ink:#1d1d1f;--muted:#6b6b70;--bg:#0f1420;--panel:#171e2e;--lit:#e9d8a6;--dark:#2a3142;--street:#3b4560;--quiet:#263047;--busy:#4a5a7a;--accent:#7dd3fc;--danger:#f87171}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:#e5e7eb;font:15px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:#9ca3af;margin:0 0 14px;font-size:13px}
+.wrap{display:grid;grid-template-columns:auto 280px;gap:16px;align-items:start}
+canvas{background:#0b0f19;border-radius:10px;display:block}
+.panel{background:var(--panel);border-radius:10px;padding:14px}
+.stat{display:flex;justify-content:space-between;margin:4px 0;font-size:14px}
+.guardian{background:#1e2a44;border-left:3px solid var(--accent);padding:10px;border-radius:6px;min-height:64px;margin:10px 0;font-size:14px}
+button{background:#22304f;color:#e5e7eb;border:1px solid #33456e;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;margin:3px 3px 3px 0}
+button:hover{background:#2a3b60}
+.legend{font-size:12px;color:#9ca3af;margin-top:10px;line-height:1.7}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:6px}
+.note{font-size:12px;color:#9ca3af;margin-top:12px}
+</style></head>
+<body>
+<h1>Guardian Angle: Night Walk Simulator</h1>
+<p class="sub">Fictional city. Walk from the Metro to the venue and back. Pick lit, active streets when you can.</p>
+<div class="wrap">
+  <canvas id="c" width="560" height="560"></canvas>
+  <div class="panel">
+    <div class="stat"><span>Night</span><span id="night"></span></div>
+    <div class="stat"><span>Steps</span><span id="steps">0</span></div>
+    <div class="stat"><span>Exposure</span><span id="exp">0</span></div>
+    <div class="stat"><span>Stage</span><span id="stage">To venue</span></div>
+    <div class="guardian" id="msg">Welcome. Follow the lit streets and keep to busy blocks. Use arrow keys or the buttons.</div>
+    <div>
+      <button onclick="move(0,-1)">Up</button>
+      <button onclick="move(0,1)">Down</button><br>
+      <button onclick="move(-1,0)">Left</button>
+      <button onclick="move(1,0)">Right</button>
+    </div>
+    <div><button onclick="newGame()">New city</button> <button onclick="toggleNight()">Toggle night</button></div>
+    <div class="legend">
+      <div><span class="sw" style="background:var(--lit)"></span>Lit street</div>
+      <div><span class="sw" style="background:var(--dark)"></span>Dark street (exposure +2)</div>
+      <div><span class="sw" style="background:var(--busy)"></span>Busy block (exposure -1)</div>
+      <div><span class="sw" style="background:var(--quiet)"></span>Quiet block (exposure +1)</div>
+      <div><span class="sw" style="background:#60a5fa"></span>Metro (start)</div>
+      <div><span class="sw" style="background:#f472b6"></span>Venue (goal)</div>
+    </div>
+    <div class="note">Exposure goes up at night on dark, quiet blocks. The game uses fictional streets only and no real neighborhood data.</div>
+  </div>
+</div>
+<script>
+const N = 11, T = 48;
+const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
+let grid, player, metro, venue, steps, exposure, night, stage, done;
+
+function rnd(seed){let s=seed;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;}}
+
+function newGame(){
+  const r = rnd((Date.now() & 0xffff) + 1);
+  grid = [];
+  for (let y=0;y<N;y++){
+    grid.push([]);
+    for (let x=0;x<N;x++){
+      grid[y].push({lit: r() > 0.45, busy: r() > 0.55, street: (x%3===0)||(y%3===0)});
+    }
+  }
+  metro = {x:0, y:N-1}; venue = {x:N-1, y:0};
+  // Make the start and goal lit and easy to reach
+  grid[metro.y][metro.x] = {lit:true, busy:true, street:true};
+  grid[venue.y][venue.x] = {lit:true, busy:true, street:true};
+  player = {x:metro.x, y:metro.y};
+  steps = 0; exposure = 0; stage = "To venue"; done = false; night = true;
+  setMsg("Night has fallen. Head for the venue. Stay on lit, busy streets.");
+  draw(); update();
+}
+
+function risk(t){
+  let e = 0;
+  if (!t.lit) e += 2;
+  if (!t.busy) e += 1;
+  return night ? e : Math.floor(e/2);
+}
+
+function setMsg(m){document.getElementById("msg").textContent = m;}
+
+function move(dx,dy){
+  if (done) return;
+  const nx = player.x+dx, ny = player.y+dy;
+  if (nx<0||ny<0||nx>=N||ny>=N) return;
+  player = {x:nx, y:ny};
+  steps++;
+  const t = grid[ny][nx];
+  const r = risk(t);
+  exposure += r;
+  if (r >= 3) setMsg("This block is dark and quiet. Turn back to the lit avenue if you can.");
+  else if (r === 2) setMsg("Dim here. Keep to the main street.");
+  else if (r === 0) setMsg("Good. Lit and busy. Keep going.");
+  else setMsg("Okay. Stay alert and keep moving.");
+  if (stage === "To venue" && nx===venue.x && ny===venue.y){
+    stage = "Back to Metro"; setMsg("You made it. Now head back to the Metro by the safest route.");
+    venue.reached = true;
+    player = {x:venue.x, y:venue.y};
+  } else if (stage === "Back to Metro" && nx===metro.x && ny===metro.y){
+    done = true; stage = "Done";
+    setMsg(endMessage());
+  }
+  draw(); update();
+}
+
+function endMessage(){
+  const perStep = steps ? (exposure/steps) : 0;
+  if (perStep < 0.8) return "Safe trip. You mostly stayed on lit, busy streets.";
+  if (perStep < 1.5) return "Mostly good. A few dim stretches. Try a lit route next time.";
+  return "Risky trip. Many dark, quiet blocks. Next time, choose a longer route on lit streets.";
+}
+
+function update(){
+  document.getElementById("night").textContent = night ? "Yes" : "No";
+  document.getElementById("steps").textContent = steps;
+  document.getElementById("exp").textContent = exposure;
+  document.getElementById("stage").textContent = stage;
+}
+
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const off = (canvas.width - N*T)/2;
+  for (let y=0;y<N;y++) for (let x=0;x<N;x++){
+    const t = grid[y][x];
+    if (!t.street){
+      ctx.fillStyle = t.busy ? "#4a5a7a" : "#263047";
+    } else {
+      ctx.fillStyle = t.lit ? "#e9d8a6" : "#2a3142";
+    }
+    ctx.fillRect(off+x*T+2, off+y*T+2, T-4, T-4);
+  }
+  ctx.fillStyle = "#60a5fa"; ctx.fillRect(off+metro.x*T+6, off+metro.y*T+6, T-12, T-12);
+  ctx.fillStyle = "#f472b6"; ctx.fillRect(off+venue.x*T+6, off+venue.y*T+6, T-12, T-12);
+  ctx.fillStyle = "#ffffff";
+  ctx.beginPath(); ctx.arc(off+player.x*T+T/2, off+player.y*T+T/2, 9, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3; ctx.stroke();
+}
+
+function toggleNight(){ night = !night; setMsg(night ? "Night mode: dark streets count more." : "Day mode: exposure is lower."); draw(); update(); }
+
+document.addEventListener("keydown", e => {
+  if (e.key==="ArrowUp") move(0,-1);
+  else if (e.key==="ArrowDown") move(0,1);
+  else if (e.key==="ArrowLeft") move(-1,0);
+  else if (e.key==="ArrowRight") move(1,0);
+});
+newGame();
+</script></body></html>

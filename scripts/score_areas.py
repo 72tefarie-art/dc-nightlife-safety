@@ -52,7 +52,8 @@ top = (df.groupby(["cluster", "offense"]).size().reset_index(name="n")
          .sort_values("n", ascending=False).drop_duplicates("cluster"))
 scores["top_offense"] = scores.index.map(top.set_index("cluster").offense)
 
-names = pd.read_csv(NAMES).set_index("cluster").neighborhoods
+names = pd.read_csv(ROOT / "data" / "raw" / "Neighborhood_Clusters.csv", encoding="utf-8-sig") \
+    .rename(columns={"NAME": "cluster", "NBH_NAMES": "neighborhoods"}).set_index("cluster").neighborhoods
 scores["area"] = scores.index.map(names)
 scores = scores.reset_index().sort_values("weighted_per_year", ascending=False)
 scores.round(1).to_csv(OUT_CSV, index=False)

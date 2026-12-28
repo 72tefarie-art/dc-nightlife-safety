@@ -49,4 +49,4 @@ Grades are relative to other DC clusters. Raw counts favor busy areas. See `scri
 | A | Cluster 44 | Joint Base Anacostia-Bolling | 63 | 23.9 | 76.1 | 21.7 | THEFT/OTHER |  |
 | A | Cluster 46 | Arboretum, Anacostia River | 20 | 19.1 | 80.9 | 14.9 | THEFT/OTHER | yes |
 | A | Cluster 41 | Rock Creek Park | 6 | 4.8 | 95.2 | 9.5 | THEFT F/AUTO | yes |
-| A | Cluster 42 | nan | 0 | 0.0 | 100.0 | 0.0 | THEFT/OTHER | yes |
+| A | Cluster 42 | Observatory Circle | 0 | 0.0 | 100.0 | 0.0 | THEFT/OTHER | yes |

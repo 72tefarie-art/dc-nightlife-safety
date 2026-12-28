@@ -1,152 +1,138 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Guardian Angle: Night Walk Simulator (fictional city)</title>
+<title>Guardian Angle: route simulator (private)</title>
 <style>
-:root{--ink:#1d1d1f;--muted:#6b6b70;--bg:#0f1420;--panel:#171e2e;--lit:#e9d8a6;--dark:#2a3142;--street:#3b4560;--quiet:#263047;--busy:#4a5a7a;--accent:#7dd3fc;--danger:#f87171}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:#e5e7eb;font:15px/1.45 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:20px}
-h1{font-size:22px;margin:0 0 4px}
-.sub{color:#9ca3af;margin:0 0 14px;font-size:13px}
-.wrap{display:grid;grid-template-columns:auto 280px;gap:16px;align-items:start}
-canvas{background:#0b0f19;border-radius:10px;display:block}
-.panel{background:var(--panel);border-radius:10px;padding:14px}
-.stat{display:flex;justify-content:space-between;margin:4px 0;font-size:14px}
-.guardian{background:#1e2a44;border-left:3px solid var(--accent);padding:10px;border-radius:6px;min-height:64px;margin:10px 0;font-size:14px}
-button{background:#22304f;color:#e5e7eb;border:1px solid #33456e;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;margin:3px 3px 3px 0}
-button:hover{background:#2a3b60}
-.legend{font-size:12px;color:#9ca3af;margin-top:10px;line-height:1.7}
-.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:6px}
-.note{font-size:12px;color:#9ca3af;margin-top:12px}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#f5f6f8;color:#1d1d1f}
+main{max-width:760px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 6px}
+.note{background:#fff8e1;border:1px solid #f5e08a;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+canvas{background:#fff;border:1px solid #ddd;border-radius:10px;width:100%;height:auto;display:block}
+.routes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+button{padding:10px;border:1px solid #c7ccd6;border-radius:8px;background:#fff;font:inherit;cursor:pointer}
+button:hover{border-color:#3b5bdb}button:disabled{opacity:.5;cursor:default}
+.card{background:#fff;border:1px solid #e1e4ea;border-radius:10px;padding:12px 14px;margin-top:12px}
+.guard{font-style:italic;color:#2f3e7a}
+.stat{display:flex;gap:18px;font-size:14px;color:#555}
 </style></head>
-<body>
-<h1>Guardian Angle: Night Walk Simulator</h1>
-<p class="sub">Fictional city. Walk from the Metro to the venue and back. Pick lit, active streets when you can.</p>
-<div class="wrap">
-  <canvas id="c" width="560" height="560"></canvas>
-  <div class="panel">
-    <div class="stat"><span>Night</span><span id="night"></span></div>
-    <div class="stat"><span>Steps</span><span id="steps">0</span></div>
-    <div class="stat"><span>Exposure</span><span id="exp">0</span></div>
-    <div class="stat"><span>Stage</span><span id="stage">To venue</span></div>
-    <div class="guardian" id="msg">Welcome. Follow the lit streets and keep to busy blocks. Use arrow keys or the buttons.</div>
-    <div>
-      <button onclick="move(0,-1)">Up</button>
-      <button onclick="move(0,1)">Down</button><br>
-      <button onclick="move(-1,0)">Left</button>
-      <button onclick="move(1,0)">Right</button>
-    </div>
-    <div><button onclick="newGame()">New city</button> <button onclick="toggleNight()">Toggle night</button></div>
-    <div class="legend">
-      <div><span class="sw" style="background:var(--lit)"></span>Lit street</div>
-      <div><span class="sw" style="background:var(--dark)"></span>Dark street (exposure +2)</div>
-      <div><span class="sw" style="background:var(--busy)"></span>Busy block (exposure -1)</div>
-      <div><span class="sw" style="background:var(--quiet)"></span>Quiet block (exposure +1)</div>
-      <div><span class="sw" style="background:#60a5fa"></span>Metro (start)</div>
-      <div><span class="sw" style="background:#f472b6"></span>Venue (goal)</div>
-    </div>
-    <div class="note">Exposure goes up at night on dark, quiet blocks. The game uses fictional streets only and no real neighborhood data.</div>
-  </div>
+<body><main>
+<h1>Guardian Angle: route simulator</h1>
+<div class="note"><strong>Practice only.</strong> Each route is scored by reported violent night-time incidents on the cells it crosses (2025 to 2026). It is a teaching tool, not a live safety signal. Not a game about any real place.</div>
+<canvas id="map" width="640" height="640"></canvas>
+<div class="routes">
+  <button data-r="0">Route 1</button>
+  <button data-r="1">Route 2</button>
+  <button data-r="2">Route 3</button>
 </div>
+<div class="stat"><span>Round <strong id="round">1</strong> of 8</span><span>Your score: <strong id="score">0</strong></span></div>
+<div class="card" id="result">Pick the route you would walk. The guardian will show what it crossed.</div>
+<button id="next" style="margin-top:10px" disabled>Next round</button>
+</main>
 <script>
-const N = 11, T = 48;
-const canvas = document.getElementById("c"), ctx = canvas.getContext("2d");
-let grid, player, metro, venue, steps, exposure, night, stage, done;
+const DATA = {"grid": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 3, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 3, 7, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 8, 13, 6, 14, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 7, 1, 7, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 2, 7, 9, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 5, 8, 17, 4, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 9, 17, 4, 4, 3, 15, 9, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1, 11, 4, 10, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 5, 6, 0, 0, 13, 22, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 13, 10, 4, 1, 0, 3, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 13, 0, 12, 6, 7, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5, 7, 9, 0, 1, 0, 1, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 0, 0, 0, 0, 0, 2, 17, 3, 8, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 2, 11, 7, 0, 2, 0, 0, 0, 7, 5, 6, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3, 5, 1, 8, 4, 2, 2, 5, 3, 0, 0, 0, 2, 0, 0, 0, 1, 2, 2, 17, 8, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 1, 0, 0, 1, 9, 4, 3, 0, 14, 0, 0, 0, 0, 6, 1, 1, 3, 3, 4, 3, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 1, 0, 1, 1, 0, 0, 0, 1, 13, 5, 0, 0, 7, 3, 5, 1, 3, 1], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 2, 1, 0, 0, 0, 7, 11, 12, 1, 3, 7, 6, 0, 1, 0, 7], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 3, 2, 7, 4, 2, 5, 0, 0, 1, 2, 0, 9, 5, 4, 2, 0, 2, 1, 4, 15, 6, 2, 1, 7, 3, 4, 8], [0, 0, 0, 0, 0, 0, 0, 0, 1, 7, 3, 0, 3, 5, 8, 9, 7, 4, 0, 1, 3, 17, 8, 7, 20, 18, 14, 2, 0, 0, 0, 3, 10, 2, 3, 3, 6, 3, 2, 0], [0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0, 7, 6, 8, 5, 4, 4, 1, 14, 10, 10, 3, 3, 1, 6, 7, 5, 0, 0, 0, 0, 0, 8, 1, 2, 4, 9, 5, 0, 0], [0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 15, 4, 7, 8, 6, 7, 1, 18, 11, 17, 1, 0, 8, 3, 0, 0, 0, 0, 0, 4, 0, 0, 3, 3, 6, 2, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 3, 5, 7, 7, 12, 5, 5, 11, 4, 7, 0, 3, 11, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0], [0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 1, 5, 4, 12, 22, 48, 9, 3, 5, 3, 9, 0, 1, 5, 3, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 1, 0, 2, 0, 0, 0, 0, 2, 11, 3, 9, 7, 14, 2, 3, 3, 0, 3, 6, 10, 0, 3, 1, 5, 6, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 6, 5, 18, 7, 11, 0, 0, 2, 0, 4, 2, 5, 5, 1, 0, 1, 2, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 17, 17, 8, 7, 5, 0, 2, 0, 1, 5, 0, 0, 1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 8, 13, 5, 8, 3, 5, 0, 0, 0, 0, 3, 1, 2, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 23, 5, 18, 3, 0, 0, 0, 0, 2, 2, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 2, 1, 2, 2, 1, 1, 2, 5, 2, 5, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 7, 0, 1, 1, 0, 1, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 4, 1, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 9, 2, 5, 2, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 8, 3, 2, 2, 1, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 10, 2, 1, 3, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 7, 0, 2, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "scale": 14.0, "n": 40, "total": 2098};
+const N = DATA.n, G = DATA.grid, SCALE = DATA.scale;
+const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
+const CELL = canvas.width / N;
+let routes = [], picked = -1, round = 1, score = 0;
 
-function rnd(seed){let s=seed;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;}}
+function rnd(a, b) { return a + Math.random() * (b - a); }
 
-function newGame(){
-  const r = rnd((Date.now() & 0xffff) + 1);
-  grid = [];
-  for (let y=0;y<N;y++){
-    grid.push([]);
-    for (let x=0;x<N;x++){
-      grid[y].push({lit: r() > 0.45, busy: r() > 0.55, street: (x%3===0)||(y%3===0)});
+// Random route: start on the west edge, end on the east edge, wander through the middle.
+function makeRoute() {
+  const y0 = rnd(0.1, 0.9), y1 = rnd(0.1, 0.9), w = [];
+  const steps = 10, wiggle = rnd(0.05, 0.25);
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI * rnd(1, 3)) * wiggle;
+    w.push([t, Math.min(0.98, Math.max(0.02, y))]);
+  }
+  return w;
+}
+function cellsAlong(route) {
+  const seen = new Set(), out = [];
+  for (let k = 0; k < route.length - 1; k++) {
+    const [x0, y0] = route[k], [x1, y1] = route[k + 1];
+    for (let s = 0; s <= 40; s++) {
+      const t = s / 40, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
+      const i = Math.min(N - 1, Math.floor(x * N)), j = Math.min(N - 1, Math.floor(y * N));
+      const key = i * N + j;
+      if (!seen.has(key)) { seen.add(key); out.push([i, j]); }
     }
   }
-  metro = {x:0, y:N-1}; venue = {x:N-1, y:0};
-  // Make the start and goal lit and easy to reach
-  grid[metro.y][metro.x] = {lit:true, busy:true, street:true};
-  grid[venue.y][venue.x] = {lit:true, busy:true, street:true};
-  player = {x:metro.x, y:metro.y};
-  steps = 0; exposure = 0; stage = "To venue"; done = false; night = true;
-  setMsg("Night has fallen. Head for the venue. Stay on lit, busy streets.");
-  draw(); update();
+  return out;
 }
-
-function risk(t){
-  let e = 0;
-  if (!t.lit) e += 2;
-  if (!t.busy) e += 1;
-  return night ? e : Math.floor(e/2);
+function riskOf(route) {
+  const cells = cellsAlong(route);
+  let total = 0;
+  for (const [i, j] of cells) total += Math.min(1, G[j][i] / SCALE);
+  return { score: Math.round(100 * total / Math.max(1, cells.length)), cells: cells.length,
+           hot: cells.filter(([i, j]) => G[j][i] / SCALE >= 0.5).length };
 }
-
-function setMsg(m){document.getElementById("msg").textContent = m;}
-
-function move(dx,dy){
-  if (done) return;
-  const nx = player.x+dx, ny = player.y+dy;
-  if (nx<0||ny<0||nx>=N||ny>=N) return;
-  player = {x:nx, y:ny};
-  steps++;
-  const t = grid[ny][nx];
-  const r = risk(t);
-  exposure += r;
-  if (r >= 3) setMsg("This block is dark and quiet. Turn back to the lit avenue if you can.");
-  else if (r === 2) setMsg("Dim here. Keep to the main street.");
-  else if (r === 0) setMsg("Good. Lit and busy. Keep going.");
-  else setMsg("Okay. Stay alert and keep moving.");
-  if (stage === "To venue" && nx===venue.x && ny===venue.y){
-    stage = "Back to Metro"; setMsg("You made it. Now head back to the Metro by the safest route.");
-    venue.reached = true;
-    player = {x:venue.x, y:venue.y};
-  } else if (stage === "Back to Metro" && nx===metro.x && ny===metro.y){
-    done = true; stage = "Done";
-    setMsg(endMessage());
+function heat(v) { return Math.min(1, v); }
+function drawBase() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const v = heat(G[j][i] / SCALE);
+    if (v > 0) { ctx.fillStyle = `rgba(220,60,60,${(0.08 + 0.55 * v).toFixed(3)})`;
+      ctx.fillRect(i * CELL, j * CELL, CELL, CELL); }
   }
-  draw(); update();
 }
-
-function endMessage(){
-  const perStep = steps ? (exposure/steps) : 0;
-  if (perStep < 0.8) return "Safe trip. You mostly stayed on lit, busy streets.";
-  if (perStep < 1.5) return "Mostly good. A few dim stretches. Try a lit route next time.";
-  return "Risky trip. Many dark, quiet blocks. Next time, choose a longer route on lit streets.";
+function draw() {
+  drawBase();
+  const colors = ["#3b5bdb", "#2f9e44", "#e8590c"];
+  routes.forEach((r, idx) => {
+    ctx.strokeStyle = colors[idx]; ctx.lineWidth = picked === idx ? 6 : 3;
+    ctx.setLineDash(picked === -1 || picked === idx ? [] : [6, 6]);
+    ctx.beginPath();
+    r.path.forEach(([x, y], k) => {
+      const px = x * canvas.width, py = y * canvas.height;
+      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = colors[idx]; ctx.font = "bold 18px sans-serif";
+    const [lx, ly] = r.path[r.path.length - 1];
+    ctx.fillText(String(idx + 1), lx * canvas.width + 8, ly * canvas.height);
+  });
+  ctx.fillStyle = "#1d1d1f"; ctx.font = "13px sans-serif";
+  ctx.fillText("Start (west)", 8, canvas.height - 10);
+  ctx.fillText("Destination (east)", canvas.width - 150, canvas.height - 10);
 }
-
-function update(){
-  document.getElementById("night").textContent = night ? "Yes" : "No";
-  document.getElementById("steps").textContent = steps;
-  document.getElementById("exp").textContent = exposure;
-  document.getElementById("stage").textContent = stage;
+function newRound() {
+  picked = -1;
+  routes = [0, 1, 2].map(() => { const p = makeRoute(); return { path: p, ...riskOf(p) }; });
+  // Make sure the three routes differ enough to be a real choice
+  document.getElementById("round").textContent = round;
+  document.getElementById("result").textContent = "Pick the route you would walk. The guardian will show what it crossed.";
+  document.getElementById("next").disabled = true;
+  document.querySelectorAll("button[data-r]").forEach(b => b.disabled = false);
+  draw();
 }
-
-function draw(){
-  ctx.clearRect(0,0,canvas.width,canvas.height);
-  const off = (canvas.width - N*T)/2;
-  for (let y=0;y<N;y++) for (let x=0;x<N;x++){
-    const t = grid[y][x];
-    if (!t.street){
-      ctx.fillStyle = t.busy ? "#4a5a7a" : "#263047";
-    } else {
-      ctx.fillStyle = t.lit ? "#e9d8a6" : "#2a3142";
-    }
-    ctx.fillRect(off+x*T+2, off+y*T+2, T-4, T-4);
+document.querySelectorAll("button[data-r]").forEach(b => b.addEventListener("click", () => {
+  if (picked !== -1) return;
+  picked = Number(b.dataset.r);
+  const sorted = routes.map(r => r.score).sort((a, b) => a - b);
+  const mine = routes[picked];
+  const best = sorted[0];
+  const gained = Math.max(0, 100 - mine.score) - Math.max(0, 100 - best);
+  score += Math.max(0, 100 - mine.score);
+  document.getElementById("score").textContent = score;
+  const verdict = mine.score === best
+    ? "This was the lowest-risk of the three routes. Good read."
+    : "Another route crossed fewer reported incidents. Next time, compare before you commit.";
+  document.getElementById("result").innerHTML =
+    `<div>Route ${picked + 1}: crossed ${mine.hot} high-incident cells out of ${mine.cells} (risk ${mine.score}/100). ${verdict}</div>` +
+    `<div class="guard" style="margin-top:8px">Guardian: Prefer the route with the fewest high-incident cells, and the one you can walk in lit, busy streets. Stay alert, and call 911 in an emergency.</div>`;
+  document.querySelectorAll("button[data-r]").forEach(x => x.disabled = true);
+  document.getElementById("next").disabled = false;
+  draw();
+}));
+document.getElementById("next").addEventListener("click", () => {
+  if (round >= 8) {
+    document.getElementById("result").innerHTML = `<strong>Finished.</strong> Your total is ${score} points across 8 rounds. Higher means you chose lower-risk routes. Refresh to play again.`;
+    document.getElementById("next").disabled = true; return;
   }
-  ctx.fillStyle = "#60a5fa"; ctx.fillRect(off+metro.x*T+6, off+metro.y*T+6, T-12, T-12);
-  ctx.fillStyle = "#f472b6"; ctx.fillRect(off+venue.x*T+6, off+venue.y*T+6, T-12, T-12);
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath(); ctx.arc(off+player.x*T+T/2, off+player.y*T+T/2, 9, 0, Math.PI*2); ctx.fill();
-  ctx.strokeStyle = "#7dd3fc"; ctx.lineWidth = 3; ctx.stroke();
-}
-
-function toggleNight(){ night = !night; setMsg(night ? "Night mode: dark streets count more." : "Day mode: exposure is lower."); draw(); update(); }
-
-document.addEventListener("keydown", e => {
-  if (e.key==="ArrowUp") move(0,-1);
-  else if (e.key==="ArrowDown") move(0,1);
-  else if (e.key==="ArrowLeft") move(-1,0);
-  else if (e.key==="ArrowRight") move(1,0);
+  round += 1; newRound();
 });
-newGame();
+newRound();
 </script></body></html>

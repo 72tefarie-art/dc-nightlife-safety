@@ -44,7 +44,12 @@ scores = pd.DataFrame({
     "night_share_pct": g.night.mean() * 100,
 })
 scores["weighted_per_year"] = scores.weighted_total / YEARS
-scores["percentile"] = scores.weighted_per_year.rank(pct=True)
+# Per-resident rates: population from ACS tracts mapped to clusters (see results/cluster_population.csv)
+pop = pd.read_csv(ROOT / "results" / "cluster_population.csv").set_index("NEIGHBORHOOD_CLUSTER").population
+scores["population"] = scores.index.map(pop)
+scores["violent_per_100k_per_year"] = g.violent.sum() / YEARS / scores.population * 100000
+scores["total_per_100k_per_year"] = scores.incidents / YEARS / scores.population * 100000
+scores["percentile"] = scores.weighted_per_year.rank(pct=True)  # raw-count grade (favors busy areas)
 scores["grade"] = pd.cut(scores.percentile, [0, 0.2, 0.4, 0.6, 0.8, 1.0],
                          labels=["A", "B", "C", "D", "F"], include_lowest=True).astype(str)
 scores["low_volume"] = scores.incidents < MIN_INCIDENTS
@@ -61,13 +66,14 @@ scores.round(1).to_csv(OUT_CSV, index=False)
 OUT_MD.parent.mkdir(exist_ok=True)
 lines = ["# Area scores (private)", "",
          "Grades are relative to other DC clusters. Raw counts favor busy areas. See `scripts/score_areas.py` for the method and weights.", "",
-         "| Grade | Cluster | Area | Weighted/yr | Violent % | Property % | Night % | Top offense | Low volume |",
-         "|---|---|---|---|---|---|---|---|---|"]
+         "| Grade | Cluster | Area | Population | Violent /100k/yr | Weighted/yr | Violent % | Property % | Night % | Top offense | Low volume |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
 for r in scores.itertuples():
-    lines.append(f"| {r.grade} | {r.cluster} | {r.area} | {r.weighted_per_year:.0f} | {r.violent_share_pct:.1f} | "
-                 f"{r.property_share_pct:.1f} | {r.night_share_pct:.1f} | {r.top_offense} | {'yes' if r.low_volume else ''} |")
+    lines.append(f"| {r.grade} | {r.cluster} | {r.area} | {r.population:,.0f} | {r.violent_per_100k_per_year:.0f} | "
+                 f"{r.weighted_per_year:.0f} | {r.violent_share_pct:.1f} | {r.property_share_pct:.1f} | "
+                 f"{r.night_share_pct:.1f} | {r.top_offense} | {'yes' if r.low_volume else ''} |")
 OUT_MD.write_text("\n".join(lines) + "\n")
-print(scores[["grade", "cluster", "area", "weighted_per_year", "violent_share_pct", "top_offense"]]
+print(scores[["grade", "cluster", "area", "violent_per_100k_per_year", "violent_share_pct", "top_offense"]]
       .head(8).round(1).to_string(index=False))
 print("...")
-print(scores[["grade", "cluster", "area", "weighted_per_year"]].tail(4).round(1).to_string(index=False))
+print(scores[["grade", "cluster", "area", "violent_per_100k_per_year"]].tail(4).round(1).to_string(index=False))

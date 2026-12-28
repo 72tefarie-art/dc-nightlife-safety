@@ -114,3 +114,11 @@ Limits: it does not yet use streetlight data, and it needs a list of candidate r
 - `results/violent_night_lighting_by_cluster.csv`: for each cluster, how far incidents sit from the nearest active street light (from Street_Lights.csv).
 - Finding: 99% of violent night-time incidents are within about 150 feet of an active light, so distance-to-light gaps alone do not separate safer from riskier blocks. Use lighting as a tiebreaker, not a filter.
 - `Specialty_Lighting.csv` (guide signs, arches, building lights) is not street lighting and is not used.
+
+## Route simulator (live page)
+
+https://72tefarie-art.github.io/dc-nightlife-safety/simulator.html
+
+A practice game for route choice. Each of 8 rounds shows three walking routes across a grid of DC. Pick one, and the page scores it by how many high-incident cells it crosses, using reported violent night-time incidents from 2025 and 2026. Lower risk earns more points, and the guardian explains the result. It shows no neighborhood names and is not a live safety signal.
+
+The page needs GitHub Pages enabled for this repo (Settings → Pages → branch `main`, folder `/docs`). Source: `scripts/build_simulator.py`.

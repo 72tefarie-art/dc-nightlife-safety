@@ -38,7 +38,7 @@ df["weight"] = df.offense.map(WEIGHTS).fillna(1) * df.night.map({True: NIGHT_MUL
 df["is_property"] = df.offense.isin(PROPERTY)
 # Proxy for one event with several offenses: 2+ incidents on the same block, date and shift.
 # Victims are not in the data, so this is a rough signal, not a per-person count.
-event_key = df.block.fillna("") + "|" + df.report_date.dt.strftime("%Y-%m-%d") + "|" + df["shift"].fillna("")
+event_key = df.block.fillna("") + "|" + pd.to_datetime(df.report_date).dt.strftime("%Y-%m-%d") + "|" + df["shift"].fillna("")
 df["multi_event"] = event_key.map(event_key.value_counts()).gt(1)
 df["weight"] = df.weight * df.multi_event.map({True: MULTI_EVENT_MULTIPLIER, False: 1.0})
 

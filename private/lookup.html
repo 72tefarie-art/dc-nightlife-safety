@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardian Angle: check a place (private)</title>
+<style>
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#f5f6f8;color:#1d1d1f}
+main{max-width:620px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0 0 8px}
+.note{background:#fff8e1;border:1px solid #f5e08a;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+form{display:flex;gap:8px}
+input{flex:1;padding:10px 12px;border:1px solid #c7ccd6;border-radius:8px;font:inherit}
+button{padding:10px 14px;border:0;border-radius:8px;background:#3b5bdb;color:#fff;font:inherit;cursor:pointer}
+.card{background:#fff;border:1px solid #e1e4ea;border-radius:10px;padding:14px;margin-top:14px}
+.big{font-size:28px;font-weight:600}
+.muted{color:#6b6b70;font-size:13px}
+.guard{font-style:italic;color:#2f3e7a;margin-top:10px}
+</style></head>
+<body><main>
+<h1>Check a place</h1>
+<div class="note"><strong>Area-level only.</strong> Your search is not stored. The result describes the neighborhood, not the exact spot. A rough assignment by nearest incident centroid, since cluster boundaries are not included. Not a guarantee of safety.</div>
+<form id="f"><input id="q" placeholder="Bar, restaurant, or address in DC" required><button>Check</button></form>
+<div id="out"></div>
+</main>
+<script>
+const DATA = {"clusters": [{"cluster": "Cluster 28", "area": "Historic Anacostia", "night_violent_per_100k_per_year": 520.1, "grade": "F", "lat": 38.86388, "lon": -76.98399, "rank": 1}, {"cluster": "Cluster 3", "area": "Howard University, Le Droit Park, Cardozo/Shaw", "night_violent_per_100k_per_year": 478.2, "grade": "F", "lat": 38.91706, "lon": -77.0255, "rank": 2}, {"cluster": "Cluster 39", "area": "Congress Heights, Bellevue, Washington Highlands", "night_violent_per_100k_per_year": 472.4, "grade": "D", "lat": 38.83309, "lon": -76.99994, "rank": 3}, {"cluster": "Cluster 37", "area": "Sheridan, Barry Farm, Buena Vista", "night_violent_per_100k_per_year": 468.1, "grade": "D", "lat": 38.85775, "lon": -76.99102, "rank": 4}, {"cluster": "Cluster 34", "area": "Twining, Fairlawn, Randle Highlands, Penn Branch, Fort Davis Park, Fort Dupont", "night_violent_per_100k_per_year": 464.7, "grade": "F", "lat": 38.87074, "lon": -76.97018, "rank": 5}, {"cluster": "Cluster 36", "area": "Woodland/Fort Stanton, Garfield Heights, Knox Hill", "night_violent_per_100k_per_year": 458.3, "grade": "C", "lat": 38.85513, "lon": -76.96988, "rank": 6}, {"cluster": "Cluster 32", "area": "River Terrace, Benning, Greenway, Dupont Park", "night_violent_per_100k_per_year": 412.5, "grade": "D", "lat": 38.889, "lon": -76.95206, "rank": 7}, {"cluster": "Cluster 23", "area": "Ivy City, Arboretum, Trinidad, Carver Langston", "night_violent_per_100k_per_year": 408.7, "grade": "F", "lat": 38.90651, "lon": -76.98452, "rank": 8}, {"cluster": "Cluster 33", "area": "Capitol View, Marshall Heights, Benning Heights", "night_violent_per_100k_per_year": 369.6, "grade": "D", "lat": 38.88394, "lon": -76.93268, "rank": 9}, {"cluster": "Cluster 38", "area": "Douglas, Shipley Terrace", "night_violent_per_100k_per_year": 350.7, "grade": "C", "lat": 38.84628, "lon": -76.97954, "rank": 10}, {"cluster": "Cluster 30", "area": "Mayfair, Hillbrook, Mahaning Heights", "night_violent_per_100k_per_year": 346.4, "grade": "C", "lat": 38.89963, "lon": -76.9455, "rank": 11}, {"cluster": "Cluster 31", "area": "Deanwood, Burrville, Grant Park, Lincoln Heights, Fairmont Heights", "night_violent_per_100k_per_year": 343.5, "grade": "D", "lat": 38.89977, "lon": -76.92555, "rank": 12}, {"cluster": "Cluster 22", "area": "Brookland, Brentwood, Langdon", "night_violent_per_100k_per_year": 319.3, "grade": "F", "lat": 38.92428, "lon": -76.98341, "rank": 13}, {"cluster": "Cluster 6", "area": "Dupont Circle, Connecticut Avenue/K Street", "night_violent_per_100k_per_year": 312.4, "grade": "F", "lat": 38.90911, "lon": -77.0408, "rank": 14}, {"cluster": "Cluster 8", "area": "Downtown, Chinatown, Penn Quarters, Mount Vernon Square, North Capitol Street", "night_violent_per_100k_per_year": 284.7, "grade": "F", "lat": 38.90128, "lon": -77.02129, "rank": 15}, {"cluster": "Cluster 21", "area": "Edgewood, Bloomingdale, Truxton Circle, Eckington", "night_violent_per_100k_per_year": 282.1, "grade": "D", "lat": 38.91669, "lon": -77.00564, "rank": 16}, {"cluster": "Cluster 25", "area": "Union Station, Stanton Park, Kingman Park", "night_violent_per_100k_per_year": 274.4, "grade": "F", "lat": 38.89958, "lon": -76.99162, "rank": 17}, {"cluster": "Cluster 2", "area": "Columbia Heights, Mt. Pleasant, Pleasant Plains, Park View", "night_violent_per_100k_per_year": 262.0, "grade": "C", "lat": 38.92954, "lon": -77.03089, "rank": 18}, {"cluster": "Cluster 35", "area": "Fairfax Village, Naylor Gardens, Hillcrest, Summit Park", "night_violent_per_100k_per_year": 247.3, "grade": "C", "lat": 38.86034, "lon": -76.96172, "rank": 19}, {"cluster": "Cluster 24", "area": "Woodridge, Fort Lincoln, Gateway", "night_violent_per_100k_per_year": 208.5, "grade": "D", "lat": 38.9251, "lon": -76.96312, "rank": 20}, {"cluster": "Cluster 27", "area": "Near Southeast, Navy Yard", "night_violent_per_100k_per_year": 196.2, "grade": "C", "lat": 38.87701, "lon": -77.00302, "rank": 21}, {"cluster": "Cluster 7", "area": "Shaw, Logan Circle", "night_violent_per_100k_per_year": 191.8, "grade": "C", "lat": 38.90965, "lon": -77.02501, "rank": 22}, {"cluster": "Cluster 9", "area": "Southwest Employment Area, Southwest/Waterfront, Fort McNair, Buzzard Point", "night_violent_per_100k_per_year": 182.3, "grade": "B", "lat": 38.87713, "lon": -77.0163, "rank": 23}, {"cluster": "Cluster 19", "area": "Lamont Riggs, Queens Chapel, Fort Totten, Pleasant Hill", "night_violent_per_100k_per_year": 164.2, "grade": "B", "lat": 38.95331, "lon": -77.00382, "rank": 24}, {"cluster": "Cluster 18", "area": "Brightwood Park, Crestwood, Petworth", "night_violent_per_100k_per_year": 155.8, "grade": "B", "lat": 38.94757, "lon": -77.0267, "rank": 25}, {"cluster": "Cluster 26", "area": "Capitol Hill, Lincoln Park", "night_violent_per_100k_per_year": 151.6, "grade": "B", "lat": 38.88442, "lon": -76.98864, "rank": 26}, {"cluster": "Cluster 1", "area": "Kalorama Heights, Adams Morgan, Lanier Heights", "night_violent_per_100k_per_year": 143.8, "grade": "B", "lat": 38.92157, "lon": -77.0419, "rank": 27}, {"cluster": "Cluster 17", "area": "Takoma, Brightwood, Manor Park", "night_violent_per_100k_per_year": 142.5, "grade": "B", "lat": 38.96862, "lon": -77.02518, "rank": 28}, {"cluster": "Cluster 20", "area": "North Michigan Park, Michigan Park, University Heights", "night_violent_per_100k_per_year": 124.4, "grade": "B", "lat": 38.94181, "lon": -76.99186, "rank": 29}, {"cluster": "Cluster 4", "area": "Georgetown, Burleith/Hillandale", "night_violent_per_100k_per_year": 58.2, "grade": "C", "lat": 38.90767, "lon": -77.0634, "rank": 30}, {"cluster": "Cluster 5", "area": "West End, Foggy Bottom, GWU", "night_violent_per_100k_per_year": 52.9, "grade": "A", "lat": 38.90222, "lon": -77.05117, "rank": 31}, {"cluster": "Cluster 11", "area": "Friendship Heights, American University Park, Tenleytown", "night_violent_per_100k_per_year": 41.9, "grade": "A", "lat": 38.95121, "lon": -77.08111, "rank": 32}, {"cluster": "Cluster 12", "area": "North Cleveland Park, Forest Hills, Van Ness", "night_violent_per_100k_per_year": 36.2, "grade": "A", "lat": 38.94703, "lon": -77.0647, "rank": 33}, {"cluster": "Cluster 15", "area": "Cleveland Park, Woodley Park, Massachusetts Avenue Heights, Woodland-Normanstone Terrace", "night_violent_per_100k_per_year": 30.5, "grade": "A", "lat": 38.93122, "lon": -77.05832, "rank": 34}, {"cluster": "Cluster 14", "area": "Cathedral Heights, McLean Gardens, Glover Park", "night_violent_per_100k_per_year": 20.7, "grade": "A", "lat": 38.92784, "lon": -77.07567, "rank": 35}, {"cluster": "Cluster 10", "area": "Hawthorne, Barnaby Woods, Chevy Chase", "night_violent_per_100k_per_year": 15.0, "grade": "A", "lat": 38.96042, "lon": -77.07247, "rank": 36}, {"cluster": "Cluster 13", "area": "Spring Valley, Palisades, Wesley Heights, Foxhall Crescent, Foxhall Village, Georgetown Reservoir", "night_violent_per_100k_per_year": 7.3, "grade": "A", "lat": 38.92137, "lon": -77.092, "rank": 37}], "total_ranked": 37};
+const out = document.getElementById("out");
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function nearest(lat, lon){
+  let best=null, bd=Infinity;
+  for (const c of DATA.clusters){
+    const d=(c.lat-lat)**2+((c.lon-lon)*Math.cos(lat*Math.PI/180))**2;
+    if(d<bd){bd=d;best=c;}
+  }
+  return best;
+}
+document.getElementById("f").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const q=document.getElementById("q").value.trim();
+  out.innerHTML='<div class="card muted">Looking up the area...</div>';
+  try{
+    const url="https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=us&viewbox=-77.13,38.99,-76.90,38.79&bounded=1&q="+encodeURIComponent(q+", Washington, DC");
+    const r=await fetch(url,{headers:{"Accept-Language":"en"}});
+    const hits=await r.json();
+    if(!hits.length){out.innerHTML='<div class="card">Could not find that place in DC. Try a street address.</div>';return;}
+    const lat=parseFloat(hits[0].lat), lon=parseFloat(hits[0].lon);
+    const c=nearest(lat,lon);
+    out.innerHTML=`<div class="card">
+      <div class="muted">${esc(hits[0].display_name.split(",").slice(0,3).join(","))}</div>
+      <div style="margin-top:8px"><strong>Neighborhood:</strong> ${esc(c.area||c.cluster)} (${esc(c.cluster)})</div>
+      <div class="big" style="margin-top:8px">${c.night_violent_per_100k_per_year}</div>
+      <div class="muted">violent night-time reports per 100,000 residents per year, 2020 to 2026</div>
+      <div style="margin-top:10px"><strong>Rank:</strong> ${c.rank} of ${DATA.total_ranked} areas (1 = highest)</div>
+      <div style="margin-top:4px"><strong>Overall grade:</strong> ${esc(c.grade)} (all hours)</div>
+      <div class="muted" style="margin-top:10px">Check the walk from the station on Street View before you go. Busy areas show more reports because more people pass through them.</div>
+      <div class="guard">Guardian: pick the lit, busy route, and call 911 in an emergency.</div></div>`;
+  }catch(err){out.innerHTML='<div class="card">Lookup failed. Check your connection and try again.</div>';}
+});
+</script></body></html>

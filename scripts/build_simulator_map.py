@@ -62,6 +62,7 @@ button:disabled{opacity:.5;cursor:default}
 .card{background:#fff;border:1px solid #e1e4ea;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
 .guard{font-style:italic;color:#2f3e7a;margin-top:8px}
 .muted{color:#6b6b70;font-size:12px}
+#scene{width:100%;height:auto;display:block;border-radius:10px;border:1px solid #cfe3f5}
 @media (max-width:700px){#wrap{flex-direction:column}#panel{width:auto;border-left:0;border-top:1px solid #ddd;max-height:45%}}
 </style></head>
 <body><div id="wrap">
@@ -73,6 +74,7 @@ button:disabled{opacity:.5;cursor:default}
 <div class="routes">
 <button data-r="0">Route 1</button><button data-r="1">Route 2</button><button data-r="2">Route 3</button>
 </div>
+<canvas id="scene" width="540" height="300"></canvas>
 <div class="card" id="walkline" style="min-height:2.5em"></div>
 <div class="card" id="result">Pick the route you would walk. The guardian will show what it crossed.</div>
 <button id="next" style="margin-top:8px;width:100%" disabled>Next round</button>
@@ -154,14 +156,82 @@ function sectionNote(coords, k) {
   if (v > 0) return "A section with a few reports in 2025 and 2026. Stay alert.";
   return "A quieter section, with few or no reports in 2025 and 2026.";
 }
+function riskAt(coords, k) {
+  const [lon, lat] = coords[k];
+  const [i, j] = cellOf(lat, lon);
+  return Math.min(1, G[j][i] / SCALE);
+}
+const SC = document.getElementById("scene"), sx = SC.getContext("2d");
+let sceneRisk = 0, sceneOff = 0, sceneRun = false;
+function drawScene() {
+  const W = SC.width, H = SC.height, horizon = 110;
+  sx.clearRect(0, 0, W, H);
+  // sky
+  const sky = sx.createLinearGradient(0, 0, 0, horizon);
+  sky.addColorStop(0, "#8fd3ff"); sky.addColorStop(1, "#e6f6ff");
+  sx.fillStyle = sky; sx.fillRect(0, 0, W, horizon);
+  // clouds drifting
+  sx.fillStyle = "rgba(255,255,255,0.9)";
+  for (let c = 0; c < 4; c++) {
+    const cx = ((c * 170 - sceneOff * 0.15) % (W + 120) + W + 120) % (W + 120) - 60, cy = 30 + (c % 2) * 22;
+    sx.beginPath(); sx.arc(cx, cy, 16, 0, 7); sx.arc(cx + 18, cy - 6, 20, 0, 7); sx.arc(cx + 40, cy, 16, 0, 7); sx.fill();
+  }
+  // ground
+  sx.fillStyle = "#7fcf5a"; sx.fillRect(0, horizon, W, H - horizon);
+  // flower rows: pink on the left, yellow on the right; orange tint where risk is higher
+  const tint = sceneRisk;
+  const pink = `rgb(${Math.round(244 - 20 * tint)},${Math.round(166 - 60 * tint)},${Math.round(200 - 120 * tint)})`;
+  const yellow = `rgb(${Math.round(247)},${Math.round(209 - 70 * tint)},${Math.round(84 - 50 * tint)})`;
+  for (let row = 0; row < 6; row++) {
+    const y = horizon + 10 + row * row * 4 + row * 6;
+    const size = 3 + row * 1.6;
+    const shift = (sceneOff * (0.4 + row * 0.25)) % 22;
+    for (let x = -shift; x < W; x += 22) {
+      sx.fillStyle = pink; sx.beginPath(); sx.arc(x, y + (row % 2) * 4, size, 0, 7); sx.fill();
+      sx.fillStyle = yellow; sx.beginPath(); sx.arc(W - x, y + (row % 2) * 4, size, 0, 7); sx.fill();
+    }
+  }
+  // path in perspective
+  sx.fillStyle = "#f2d9a6";
+  sx.beginPath(); sx.moveTo(W * 0.42, horizon); sx.lineTo(W * 0.58, horizon);
+  sx.lineTo(W * 0.92, H); sx.lineTo(W * 0.08, H); sx.closePath(); sx.fill();
+  sx.fillStyle = "rgba(0,0,0,0.06)";
+  for (let t = 0; t < 8; t++) {
+    const yy = horizon + ((sceneOff * 2 + t * 28) % (H - horizon));
+    const half = 4 + (yy - horizon) * 0.12;
+    sx.fillRect(W / 2 - half, yy, half * 2, 3);
+  }
+  // avatar, bobbing while walking
+  const bob = sceneRun ? Math.sin(sceneOff * 0.4) * 3 : 0;
+  const ax = W / 2, ay = H - 40 + bob;
+  sx.fillStyle = "#2f3e7a"; sx.fillRect(ax - 12, ay - 6, 9, 22); sx.fillRect(ax + 3, ay - 6, 9, 22);
+  sx.fillStyle = "#ffd166"; sx.beginPath(); sx.roundRect(ax - 16, ay - 40, 32, 36, 8); sx.fill();
+  sx.fillStyle = "#f4a261"; sx.beginPath(); sx.arc(ax, ay - 48, 13, 0, 7); sx.fill();
+  // safety gauge (top-left)
+  sx.fillStyle = "rgba(255,255,255,0.85)"; sx.fillRect(8, 8, 150, 26);
+  sx.fillStyle = "#e9ecef"; sx.fillRect(14, 16, 138, 10);
+  sx.fillStyle = tint > 0.5 ? "#e8590c" : "#2f9e44";
+  sx.fillRect(14, 16, 138 * (1 - tint), 10);
+  sx.fillStyle = "#1d1d1f"; sx.font = "bold 11px sans-serif";
+  sx.fillText("Safety", 14, 30);
+}
+function sceneLoop() {
+  sceneOff += sceneRun ? 3 : 0.4;
+  drawScene();
+  requestAnimationFrame(sceneLoop);
+}
+sceneLoop();
 function animateWalk(coords) {
   if (walker) cancelAnimationFrame(walker);
   const panel = document.getElementById("walkline");
+  sceneRun = true;
   const marker = L.circleMarker([coords[0][1], coords[0][0]], {radius: 8, color: "#1d1d1f", fillColor: "#fff", fillOpacity: 1, weight: 3, isRoute: true}).addTo(layers);
   let k = 0;
   const step = () => {
     k = Math.min(coords.length - 1, k + 1);
     marker.setLatLng([coords[k][1], coords[k][0]]);
+    sceneRisk = riskAt(coords, k);
+    sceneRun = k < coords.length - 1;
     if (k % 20 === 0 || k === coords.length - 1) {
       panel.textContent = k === coords.length - 1 ? "You have arrived." : sectionNote(coords, k);
     }

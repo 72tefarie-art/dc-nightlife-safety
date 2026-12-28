@@ -1,0 +1,217 @@
+"""Build the route simulator on a real street map.
+
+Writes docs/simulator.html (public) and private/simulator.html (same file).
+The browser asks OSRM for real walking routes between two DC Metro stations,
+then scores each route by the aggregated violent night-time grid. Only grid
+counts and station names are embedded. Nothing personal is sent.
+
+Station coordinates are approximate and should be checked before relying on them.
+"""
+import json
+from pathlib import Path
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+GEO = ROOT / "results" / "violent_night_2025_2026.geojson"
+PUB = ROOT / "docs" / "simulator.html"
+PRIV = ROOT / "private" / "simulator.html"
+N = 40
+
+geo = json.loads(GEO.read_text())
+pts = np.array([[f["geometry"]["coordinates"][1], f["geometry"]["coordinates"][0]]
+                for f in geo["features"]])
+lat0, lat1 = float(pts[:, 0].min()), float(pts[:, 0].max())
+lon0, lon1 = float(pts[:, 1].min()), float(pts[:, 1].max())
+grid = np.zeros((N, N), dtype=int)
+for la, lo in pts:
+    i = min(N - 1, int((la - lat0) / (lat1 - lat0) * N))
+    j = min(N - 1, int((lo - lon0) / (lon1 - lon0) * N))
+    grid[j, i] += 1  # grid[row=lon index][col=lat index]
+nz = grid[grid > 0]
+scale = float(np.percentile(nz, 95)) if nz.size else 1.0
+
+STATIONS = [  # approximate Metro station coordinates; verify before use
+    ["Dupont Circle", 38.9096, -77.0434],
+    ["U Street", 38.9168, -77.0289],
+    ["Columbia Heights", 38.9286, -77.0328],
+    ["Gallery Place", 38.8983, -77.0221],
+    ["Foggy Bottom", 38.9002, -77.0498],
+    ["Eastern Market", 38.8843, -76.9963],
+    ["Navy Yard", 38.8763, -77.0029],
+    ["Woodley Park", 38.9250, -77.0524],
+    ["Shaw-Howard", 38.9126, -77.0222],
+]
+data = {"grid": grid.tolist(), "scale": scale, "n": N,
+        "bounds": [lat0, lat1, lon0, lon1], "stations": STATIONS}
+
+HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardian Angle: walking simulator</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+html,body{margin:0;height:100%;font:15px/1.45 system-ui,sans-serif;color:#1d1d1f}
+#wrap{display:flex;height:100%}
+#map{flex:1;min-width:0}
+#panel{width:300px;overflow-y:auto;background:#f5f6f8;border-left:1px solid #ddd;padding:14px;box-sizing:border-box}
+#panel h1{font-size:19px;margin:0 0 6px}
+.note{background:#fff8e1;border:1px solid #f5e08a;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px}
+.routes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+button{padding:9px 4px;border:1px solid #c7ccd6;border-radius:8px;background:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.card{background:#fff;border:1px solid #e1e4ea;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
+.guard{font-style:italic;color:#2f3e7a;margin-top:8px}
+.muted{color:#6b6b70;font-size:12px}
+@media (max-width:700px){#wrap{flex-direction:column}#panel{width:auto;border-left:0;border-top:1px solid #ddd;max-height:45%}}
+</style></head>
+<body><div id="wrap">
+<div id="map"></div>
+<aside id="panel">
+<h1>Walking simulator</h1>
+<div class="note"><strong>Practice only.</strong> Routes are scored by reported violent night-time incidents (2025 to 2026) in each area they cross. It is a teaching tool, not a live safety signal.</div>
+<div class="card" id="trip">Round <strong id="round">1</strong> of 6. Score: <strong id="score">0</strong></div>
+<div class="routes">
+<button data-r="0">Route 1</button><button data-r="1">Route 2</button><button data-r="2">Route 3</button>
+</div>
+<div class="card" id="result">Pick the route you would walk. The guardian will show what it crossed.</div>
+<button id="next" style="margin-top:8px;width:100%" disabled>Next round</button>
+<p class="muted">Routes from OpenStreetMap's routing service. Station locations are approximate.</p>
+</aside></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const DATA = __DATA__;
+const N = DATA.n, G = DATA.grid, SCALE = DATA.scale, B = DATA.bounds, ST = DATA.stations;
+const map = L.map("map").setView([38.9, -77.02], 13);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+const layers = L.layerGroup().addTo(map);
+const COLORS = ["#3b5bdb", "#2f9e44", "#e8590c"];
+let round = 1, score = 0, options = [], picked = -1, walker = null;
+
+// Shade the grid cells with reports so the risk is visible under the streets
+(function shadeGrid(){
+  const dlat = (B[1] - B[0]) / N, dlon = (B[3] - B[2]) / N;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const v = Math.min(1, G[j][i] / SCALE);
+    if (v <= 0) continue;
+    const s = B[0] + i * dlat, w = B[2] + j * dlon;
+    L.rectangle([[s, w], [s + dlat, w + dlon]], {stroke: false, fillColor: "#dc3c3c",
+      fillOpacity: 0.08 + 0.45 * v, interactive: false}).addTo(layers);
+  }
+})();
+
+function cellOf(lat, lon) {
+  const dlat = (B[1] - B[0]) / N, dlon = (B[3] - B[2]) / N;
+  const i = Math.min(N - 1, Math.max(0, Math.floor((lat - B[0]) / dlat)));
+  const j = Math.min(N - 1, Math.max(0, Math.floor((lon - B[2]) / dlon)));
+  return [i, j];
+}
+// Score: share of sampled points on the route that fall in a high-report cell
+function scoreRoute(coords) {
+  let hot = 0, total = 0, cells = new Set();
+  for (let k = 0; k < coords.length; k++) {
+    const [lon, lat] = coords[k];
+    const [i, j] = cellOf(lat, lon);
+    const key = i * N + j;
+    if (cells.has(key)) continue;
+    cells.add(key); total++;
+    if (G[j][i] / SCALE >= 0.5) hot++;
+  }
+  return { hot, total, score: Math.round(100 * hot / Math.max(1, total)) };
+}
+async function fetchRoutes(a, b) {
+  const url = `https://router.project-osrm.org/route/v1/foot/${a[2]},${a[1]};${b[2]},${b[1]}?alternatives=true&geometries=geojson&overview=full`;
+  const r = await fetch(url);
+  const j = await r.json();
+  if (j.code !== "Ok" || !j.routes.length) throw new Error("no routes");
+  return j.routes.slice(0, 3).map(rt => ({ coords: rt.geometry.coordinates,
+    meters: Math.round(rt.distance), ...scoreRoute(rt.geometry.coordinates) }));
+}
+function pickPair() {
+  let a, b;
+  do { a = ST[Math.floor(Math.random() * ST.length)]; b = ST[Math.floor(Math.random() * ST.length)]; }
+  while (a === b);
+  return [a, b];
+}
+function drawOptions() {
+  layers.eachLayer(l => { if (l.options && l.options.isRoute) layers.removeLayer(l); });
+  options.forEach((o, idx) => {
+    const line = L.polyline(o.coords.map(([x, y]) => [y, x]), {
+      color: COLORS[idx], weight: picked === idx ? 7 : 4,
+      opacity: picked === -1 || picked === idx ? 0.95 : 0.4, isRoute: true
+    }).addTo(layers);
+    line.on("click", () => choose(idx));
+    line.bindTooltip(`Route ${idx + 1}`);
+  });
+}
+function animateWalk(coords) {
+  if (walker) cancelAnimationFrame(walker);
+  const marker = L.circleMarker([coords[0][1], coords[0][0]], {radius: 8, color: "#1d1d1f", fillColor: "#fff", fillOpacity: 1, weight: 3, isRoute: true}).addTo(layers);
+  let k = 0;
+  const step = () => {
+    k = Math.min(coords.length - 1, k + 1);
+    marker.setLatLng([coords[k][1], coords[k][0]]);
+    if (k < coords.length - 1) walker = requestAnimationFrame(step);
+    else walker = null;
+  };
+  walker = requestAnimationFrame(step);
+}
+function choose(idx) {
+  if (picked !== -1) return;
+  picked = idx;
+  const mine = options[idx];
+  const best = Math.min(...options.map(o => o.score));
+  score += 100 - mine.score;
+  document.getElementById("score").textContent = score;
+  const verdict = mine.score === best ? "Lowest-risk of the three. Good read."
+    : "Another route crossed fewer high-report areas. Compare before you commit next time.";
+  document.getElementById("result").innerHTML =
+    `<div>Route ${idx + 1}: ${(mine.meters / 1000).toFixed(1)} km, crossed ${mine.hot} high-report sections of ${mine.total} (risk ${mine.score}/100). ${verdict}</div>` +
+    `<div class="guard">Guardian: prefer the route with fewer high-report sections, and stick to lit, busy streets. Call 911 in an emergency.</div>`;
+  document.querySelectorAll("button[data-r]").forEach(b => b.disabled = true);
+  document.getElementById("next").disabled = round >= 6;
+  drawOptions();
+  animateWalk(mine.coords);
+  if (round >= 6) {
+    document.getElementById("next").textContent = "Finish";
+    document.getElementById("next").disabled = false;
+  }
+}
+async function newRound() {
+  picked = -1;
+  document.getElementById("round").textContent = round;
+  document.getElementById("result").textContent = "Loading real walking routes...";
+  document.querySelectorAll("button[data-r]").forEach(b => b.disabled = true);
+  document.getElementById("next").disabled = true;
+  try {
+    const [a, b] = pickPair();
+    options = await fetchRoutes(a, b);
+    document.getElementById("trip").innerHTML = `Round <strong>${round}</strong> of 6, from ${a[0]} to ${b[0]}. Score: <strong>${score}</strong>`;
+    document.getElementById("result").textContent = "Pick the route you would walk. The guardian will show what it crossed.";
+    document.querySelectorAll("button[data-r]").forEach(bt => bt.disabled = false);
+    drawOptions();
+    const all = options.flatMap(o => o.coords);
+    map.fitBounds(L.latLngBounds(all.map(([x, y]) => [y, x])), {padding: [30, 30]});
+  } catch (e) {
+    document.getElementById("result").textContent = "Could not load routes. Check your connection and try again.";
+  }
+}
+document.querySelectorAll("button[data-r]").forEach(b => b.addEventListener("click", () => choose(Number(b.dataset.r))));
+document.getElementById("next").addEventListener("click", () => {
+  if (round >= 6) {
+    document.getElementById("result").innerHTML = `<strong>Finished.</strong> Your total is ${score} points across 6 rounds. Higher means lower-risk routes. Refresh to play again.`;
+    document.getElementById("next").disabled = true; return;
+  }
+  round += 1; newRound();
+});
+newRound();
+</script></body></html>
+"""
+
+html = HTML.replace("__DATA__", json.dumps(data))
+PUB.parent.mkdir(exist_ok=True)
+PRIV.parent.mkdir(exist_ok=True)
+PUB.write_text(html)
+PRIV.write_text(html)
+print("wrote", PUB, "and", PRIV, "stations:", len(STATIONS))

@@ -1,135 +1,160 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Guardian Angle: route simulator (private)</title>
+<title>Guardian Angle: walking simulator</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#f5f6f8;color:#1d1d1f}
-main{max-width:760px;margin:0 auto;padding:20px}
-h1{font-size:22px;margin:0 0 6px}
-.note{background:#fff8e1;border:1px solid #f5e08a;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
-canvas{background:#fff;border:1px solid #ddd;border-radius:10px;width:100%;height:auto;display:block}
-.routes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
-button{padding:10px;border:1px solid #c7ccd6;border-radius:8px;background:#fff;font:inherit;cursor:pointer}
-button:hover{border-color:#3b5bdb}button:disabled{opacity:.5;cursor:default}
-.card{background:#fff;border:1px solid #e1e4ea;border-radius:10px;padding:12px 14px;margin-top:12px}
-.guard{font-style:italic;color:#2f3e7a}
-.stat{display:flex;gap:18px;font-size:14px;color:#555}
+html,body{margin:0;height:100%;font:15px/1.45 system-ui,sans-serif;color:#1d1d1f}
+#wrap{display:flex;height:100%}
+#map{flex:1;min-width:0}
+#panel{width:300px;overflow-y:auto;background:#f5f6f8;border-left:1px solid #ddd;padding:14px;box-sizing:border-box}
+#panel h1{font-size:19px;margin:0 0 6px}
+.note{background:#fff8e1;border:1px solid #f5e08a;border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:10px}
+.routes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+button{padding:9px 4px;border:1px solid #c7ccd6;border-radius:8px;background:#fff;font:inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.card{background:#fff;border:1px solid #e1e4ea;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:14px}
+.guard{font-style:italic;color:#2f3e7a;margin-top:8px}
+.muted{color:#6b6b70;font-size:12px}
+@media (max-width:700px){#wrap{flex-direction:column}#panel{width:auto;border-left:0;border-top:1px solid #ddd;max-height:45%}}
 </style></head>
-<body><main>
-<h1>Guardian Angle: route simulator</h1>
-<div class="note"><strong>Practice only.</strong> Each route is scored by reported violent night-time incidents on the cells it crosses (2025 to 2026). It is a teaching tool, not a live safety signal. Not a game about any real place.</div>
-<canvas id="map" width="640" height="640"></canvas>
+<body><div id="wrap">
+<div id="map"></div>
+<aside id="panel">
+<h1>Walking simulator</h1>
+<div class="note"><strong>Practice only.</strong> Routes are scored by reported violent night-time incidents (2025 to 2026) in each area they cross. It is a teaching tool, not a live safety signal.</div>
+<div class="card" id="trip">Round <strong id="round">1</strong> of 6. Score: <strong id="score">0</strong></div>
 <div class="routes">
-  <button data-r="0">Route 1</button>
-  <button data-r="1">Route 2</button>
-  <button data-r="2">Route 3</button>
+<button data-r="0">Route 1</button><button data-r="1">Route 2</button><button data-r="2">Route 3</button>
 </div>
-<div class="stat"><span>Round <strong id="round">1</strong> of 8</span><span>Your score: <strong id="score">0</strong></span></div>
 <div class="card" id="result">Pick the route you would walk. The guardian will show what it crossed.</div>
-<button id="next" style="margin-top:10px" disabled>Next round</button>
-</main>
+<button id="next" style="margin-top:8px;width:100%" disabled>Next round</button>
+<p class="muted">Routes from OpenStreetMap's routing service. Station locations are approximate.</p>
+</aside></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-const DATA = {"grid": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 3, 8, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 14, 3, 7, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 8, 13, 6, 14, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 7, 1, 7, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 2, 7, 9, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 5, 8, 17, 4, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 9, 17, 4, 4, 3, 15, 9, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 1, 11, 4, 10, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 5, 6, 0, 0, 13, 22, 6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 13, 10, 4, 1, 0, 3, 5, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 1, 13, 0, 12, 6, 7, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5, 7, 9, 0, 1, 0, 1, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 0, 0, 0, 0, 0, 2, 17, 3, 8, 2, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 2, 11, 7, 0, 2, 0, 0, 0, 7, 5, 6, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 3, 5, 1, 8, 4, 2, 2, 5, 3, 0, 0, 0, 2, 0, 0, 0, 1, 2, 2, 17, 8, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 1, 0, 0, 1, 9, 4, 3, 0, 14, 0, 0, 0, 0, 6, 1, 1, 3, 3, 4, 3, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 1, 0, 1, 1, 0, 0, 0, 1, 13, 5, 0, 0, 7, 3, 5, 1, 3, 1], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 2, 1, 0, 0, 0, 7, 11, 12, 1, 3, 7, 6, 0, 1, 0, 7], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 3, 2, 7, 4, 2, 5, 0, 0, 1, 2, 0, 9, 5, 4, 2, 0, 2, 1, 4, 15, 6, 2, 1, 7, 3, 4, 8], [0, 0, 0, 0, 0, 0, 0, 0, 1, 7, 3, 0, 3, 5, 8, 9, 7, 4, 0, 1, 3, 17, 8, 7, 20, 18, 14, 2, 0, 0, 0, 3, 10, 2, 3, 3, 6, 3, 2, 0], [0, 0, 0, 0, 0, 0, 0, 1, 2, 2, 0, 7, 6, 8, 5, 4, 4, 1, 14, 10, 10, 3, 3, 1, 6, 7, 5, 0, 0, 0, 0, 0, 8, 1, 2, 4, 9, 5, 0, 0], [0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 15, 4, 7, 8, 6, 7, 1, 18, 11, 17, 1, 0, 8, 3, 0, 0, 0, 0, 0, 4, 0, 0, 3, 3, 6, 2, 0, 0, 0], [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 3, 5, 7, 7, 12, 5, 5, 11, 4, 7, 0, 3, 11, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0], [0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 1, 5, 4, 12, 22, 48, 9, 3, 5, 3, 9, 0, 1, 5, 3, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 1, 0, 1, 0, 2, 0, 0, 0, 0, 2, 11, 3, 9, 7, 14, 2, 3, 3, 0, 3, 6, 10, 0, 3, 1, 5, 6, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 6, 5, 18, 7, 11, 0, 0, 2, 0, 4, 2, 5, 5, 1, 0, 1, 2, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 17, 17, 8, 7, 5, 0, 2, 0, 1, 5, 0, 0, 1, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 8, 13, 5, 8, 3, 5, 0, 0, 0, 0, 3, 1, 2, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 23, 5, 18, 3, 0, 0, 0, 0, 2, 2, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 2, 1, 2, 2, 1, 1, 2, 5, 2, 5, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 3, 7, 0, 1, 1, 0, 1, 1, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 3, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 4, 1, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 9, 2, 5, 2, 0, 1, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 8, 3, 2, 2, 1, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 10, 2, 1, 3, 0, 0, 0, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 7, 0, 2, 0, 0, 4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "scale": 14.0, "n": 40, "total": 2098};
-const N = DATA.n, G = DATA.grid, SCALE = DATA.scale;
-const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
-const CELL = canvas.width / N;
-let routes = [], picked = -1, round = 1, score = 0;
+const DATA = {"grid": [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 2, 1, 0, 1, 0, 0, 2, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 0, 1, 3, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 15, 3, 5, 11, 6, 1, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 6, 4, 5, 4, 3, 5, 17, 8, 2, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 5, 8, 7, 7, 12, 9, 18, 17, 13, 23, 2, 3, 0, 1, 0, 10, 4, 3, 0, 1, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 2, 8, 5, 8, 7, 22, 7, 7, 8, 5, 5, 1, 7, 4, 9, 8, 2, 7, 1, 5, 0, 2], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 1, 0, 0, 7, 9, 4, 6, 12, 48, 14, 11, 7, 8, 18, 2, 0, 1, 2, 3, 1, 0, 1, 0, 0, 2], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 3, 3, 1, 0, 4, 7, 4, 7, 5, 9, 2, 0, 5, 3, 3, 2, 1, 1, 5, 2, 3, 2, 0, 4, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 6, 5, 1, 0, 0, 2, 4, 1, 1, 5, 3, 3, 0, 0, 5, 0, 1, 1, 2, 2, 2, 0, 0, 0, 0, 0, 0], [9, 14, 4, 5, 0, 0, 0, 0, 0, 0, 2, 0, 6, 2, 1, 0, 0, 0, 5, 0, 14, 18, 11, 5, 3, 2, 2, 0, 0, 1, 0, 2, 0, 1, 0, 0, 0, 0, 0, 0], [3, 3, 8, 7, 9, 3, 2, 0, 0, 1, 0, 0, 0, 11, 8, 0, 0, 0, 0, 1, 10, 11, 4, 3, 0, 0, 0, 0, 0, 2, 1, 1, 1, 1, 0, 4, 1, 0, 0, 0], [8, 7, 13, 1, 2, 3, 9, 0, 0, 0, 0, 0, 0, 7, 4, 1, 2, 1, 0, 3, 10, 17, 7, 9, 3, 4, 1, 0, 0, 5, 1, 0, 2, 5, 3, 1, 0, 0, 0, 0], [1, 5, 6, 7, 7, 5, 17, 4, 2, 13, 1, 0, 0, 0, 2, 9, 0, 1, 1, 17, 3, 1, 0, 0, 6, 2, 5, 0, 2, 2, 2, 1, 1, 0, 1, 0, 0, 0, 0, 0], [0, 0, 14, 10, 9, 8, 4, 0, 5, 10, 13, 1, 0, 2, 2, 4, 1, 3, 2, 8, 3, 0, 3, 1, 10, 5, 0, 3, 2, 5, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 4, 5, 1, 17, 4, 1, 6, 4, 0, 5, 0, 0, 5, 3, 0, 3, 0, 7, 1, 8, 11, 5, 0, 5, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 1, 4, 3, 11, 0, 1, 12, 7, 2, 0, 3, 0, 1, 2, 9, 20, 6, 3, 4, 3, 3, 1, 1, 2, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 2, 15, 4, 0, 0, 6, 9, 17, 0, 0, 14, 1, 1, 5, 18, 7, 0, 0, 2, 1, 0, 3, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 1, 9, 10, 13, 3, 7, 0, 3, 7, 0, 0, 0, 0, 4, 14, 5, 0, 0, 3, 5, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 4, 3, 22, 5, 1, 1, 8, 5, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 6, 2, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 4, 6, 1, 0, 0, 2, 6, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 7, 2, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 6, 13, 11, 1, 0, 0, 4, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 1, 5, 12, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 15, 10, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 2, 3, 0, 3, 6, 2, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 3, 7, 7, 2, 3, 2, 3, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 17, 4, 3, 6, 1, 3, 4, 6, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 3, 5, 0, 7, 6, 9, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 3, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 4, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]], "scale": 14.0, "n": 40, "bounds": [38.819387, 38.985021, -77.095451, -76.910933], "stations": [["Dupont Circle", 38.9096, -77.0434], ["U Street", 38.9168, -77.0289], ["Columbia Heights", 38.9286, -77.0328], ["Gallery Place", 38.8983, -77.0221], ["Foggy Bottom", 38.9002, -77.0498], ["Eastern Market", 38.8843, -76.9963], ["Navy Yard", 38.8763, -77.0029], ["Woodley Park", 38.925, -77.0524], ["Shaw-Howard", 38.9126, -77.0222]]};
+const N = DATA.n, G = DATA.grid, SCALE = DATA.scale, B = DATA.bounds, ST = DATA.stations;
+const map = L.map("map").setView([38.9, -77.02], 13);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 18, attribution: "&copy; OpenStreetMap contributors"
+}).addTo(map);
+const layers = L.layerGroup().addTo(map);
+const COLORS = ["#3b5bdb", "#2f9e44", "#e8590c"];
+let round = 1, score = 0, options = [], picked = -1, walker = null;
 
-function rnd(a, b) { return a + Math.random() * (b - a); }
-
-// Random route: start on the west edge, end on the east edge, wander through the middle.
-function makeRoute() {
-  const y0 = rnd(0.1, 0.9), y1 = rnd(0.1, 0.9), w = [];
-  const steps = 10, wiggle = rnd(0.05, 0.25);
-  for (let s = 0; s <= steps; s++) {
-    const t = s / steps;
-    const y = y0 + (y1 - y0) * t + Math.sin(t * Math.PI * rnd(1, 3)) * wiggle;
-    w.push([t, Math.min(0.98, Math.max(0.02, y))]);
-  }
-  return w;
-}
-function cellsAlong(route) {
-  const seen = new Set(), out = [];
-  for (let k = 0; k < route.length - 1; k++) {
-    const [x0, y0] = route[k], [x1, y1] = route[k + 1];
-    for (let s = 0; s <= 40; s++) {
-      const t = s / 40, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t;
-      const i = Math.min(N - 1, Math.floor(x * N)), j = Math.min(N - 1, Math.floor(y * N));
-      const key = i * N + j;
-      if (!seen.has(key)) { seen.add(key); out.push([i, j]); }
-    }
-  }
-  return out;
-}
-function riskOf(route) {
-  const cells = cellsAlong(route);
-  let total = 0;
-  for (const [i, j] of cells) total += Math.min(1, G[j][i] / SCALE);
-  return { score: Math.round(100 * total / Math.max(1, cells.length)), cells: cells.length,
-           hot: cells.filter(([i, j]) => G[j][i] / SCALE >= 0.5).length };
-}
-function heat(v) { return Math.min(1, v); }
-function drawBase() {
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Shade the grid cells with reports so the risk is visible under the streets
+(function shadeGrid(){
+  const dlat = (B[1] - B[0]) / N, dlon = (B[3] - B[2]) / N;
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const v = heat(G[j][i] / SCALE);
-    if (v > 0) { ctx.fillStyle = `rgba(220,60,60,${(0.08 + 0.55 * v).toFixed(3)})`;
-      ctx.fillRect(i * CELL, j * CELL, CELL, CELL); }
+    const v = Math.min(1, G[j][i] / SCALE);
+    if (v <= 0) continue;
+    const s = B[0] + i * dlat, w = B[2] + j * dlon;
+    L.rectangle([[s, w], [s + dlat, w + dlon]], {stroke: false, fillColor: "#dc3c3c",
+      fillOpacity: 0.08 + 0.45 * v, interactive: false}).addTo(layers);
+  }
+})();
+
+function cellOf(lat, lon) {
+  const dlat = (B[1] - B[0]) / N, dlon = (B[3] - B[2]) / N;
+  const i = Math.min(N - 1, Math.max(0, Math.floor((lat - B[0]) / dlat)));
+  const j = Math.min(N - 1, Math.max(0, Math.floor((lon - B[2]) / dlon)));
+  return [i, j];
+}
+// Score: share of sampled points on the route that fall in a high-report cell
+function scoreRoute(coords) {
+  let hot = 0, total = 0, cells = new Set();
+  for (let k = 0; k < coords.length; k++) {
+    const [lon, lat] = coords[k];
+    const [i, j] = cellOf(lat, lon);
+    const key = i * N + j;
+    if (cells.has(key)) continue;
+    cells.add(key); total++;
+    if (G[j][i] / SCALE >= 0.5) hot++;
+  }
+  return { hot, total, score: Math.round(100 * hot / Math.max(1, total)) };
+}
+async function fetchRoutes(a, b) {
+  const url = `https://router.project-osrm.org/route/v1/foot/${a[2]},${a[1]};${b[2]},${b[1]}?alternatives=true&geometries=geojson&overview=full`;
+  const r = await fetch(url);
+  const j = await r.json();
+  if (j.code !== "Ok" || !j.routes.length) throw new Error("no routes");
+  return j.routes.slice(0, 3).map(rt => ({ coords: rt.geometry.coordinates,
+    meters: Math.round(rt.distance), ...scoreRoute(rt.geometry.coordinates) }));
+}
+function pickPair() {
+  let a, b;
+  do { a = ST[Math.floor(Math.random() * ST.length)]; b = ST[Math.floor(Math.random() * ST.length)]; }
+  while (a === b);
+  return [a, b];
+}
+function drawOptions() {
+  layers.eachLayer(l => { if (l.options && l.options.isRoute) layers.removeLayer(l); });
+  options.forEach((o, idx) => {
+    const line = L.polyline(o.coords.map(([x, y]) => [y, x]), {
+      color: COLORS[idx], weight: picked === idx ? 7 : 4,
+      opacity: picked === -1 || picked === idx ? 0.95 : 0.4, isRoute: true
+    }).addTo(layers);
+    line.on("click", () => choose(idx));
+    line.bindTooltip(`Route ${idx + 1}`);
+  });
+}
+function animateWalk(coords) {
+  if (walker) cancelAnimationFrame(walker);
+  const marker = L.circleMarker([coords[0][1], coords[0][0]], {radius: 8, color: "#1d1d1f", fillColor: "#fff", fillOpacity: 1, weight: 3, isRoute: true}).addTo(layers);
+  let k = 0;
+  const step = () => {
+    k = Math.min(coords.length - 1, k + 1);
+    marker.setLatLng([coords[k][1], coords[k][0]]);
+    if (k < coords.length - 1) walker = requestAnimationFrame(step);
+    else walker = null;
+  };
+  walker = requestAnimationFrame(step);
+}
+function choose(idx) {
+  if (picked !== -1) return;
+  picked = idx;
+  const mine = options[idx];
+  const best = Math.min(...options.map(o => o.score));
+  score += 100 - mine.score;
+  document.getElementById("score").textContent = score;
+  const verdict = mine.score === best ? "Lowest-risk of the three. Good read."
+    : "Another route crossed fewer high-report areas. Compare before you commit next time.";
+  document.getElementById("result").innerHTML =
+    `<div>Route ${idx + 1}: ${(mine.meters / 1000).toFixed(1)} km, crossed ${mine.hot} high-report sections of ${mine.total} (risk ${mine.score}/100). ${verdict}</div>` +
+    `<div class="guard">Guardian: prefer the route with fewer high-report sections, and stick to lit, busy streets. Call 911 in an emergency.</div>`;
+  document.querySelectorAll("button[data-r]").forEach(b => b.disabled = true);
+  document.getElementById("next").disabled = round >= 6;
+  drawOptions();
+  animateWalk(mine.coords);
+  if (round >= 6) {
+    document.getElementById("next").textContent = "Finish";
+    document.getElementById("next").disabled = false;
   }
 }
-function draw() {
-  drawBase();
-  const colors = ["#3b5bdb", "#2f9e44", "#e8590c"];
-  routes.forEach((r, idx) => {
-    ctx.strokeStyle = colors[idx]; ctx.lineWidth = picked === idx ? 6 : 3;
-    ctx.setLineDash(picked === -1 || picked === idx ? [] : [6, 6]);
-    ctx.beginPath();
-    r.path.forEach(([x, y], k) => {
-      const px = x * canvas.width, py = y * canvas.height;
-      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-    });
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = colors[idx]; ctx.font = "bold 18px sans-serif";
-    const [lx, ly] = r.path[r.path.length - 1];
-    ctx.fillText(String(idx + 1), lx * canvas.width + 8, ly * canvas.height);
-  });
-  ctx.fillStyle = "#1d1d1f"; ctx.font = "13px sans-serif";
-  ctx.fillText("Start (west)", 8, canvas.height - 10);
-  ctx.fillText("Destination (east)", canvas.width - 150, canvas.height - 10);
-}
-function newRound() {
+async function newRound() {
   picked = -1;
-  routes = [0, 1, 2].map(() => { const p = makeRoute(); return { path: p, ...riskOf(p) }; });
-  // Make sure the three routes differ enough to be a real choice
   document.getElementById("round").textContent = round;
-  document.getElementById("result").textContent = "Pick the route you would walk. The guardian will show what it crossed.";
+  document.getElementById("result").textContent = "Loading real walking routes...";
+  document.querySelectorAll("button[data-r]").forEach(b => b.disabled = true);
   document.getElementById("next").disabled = true;
-  document.querySelectorAll("button[data-r]").forEach(b => b.disabled = false);
-  draw();
+  try {
+    const [a, b] = pickPair();
+    options = await fetchRoutes(a, b);
+    document.getElementById("trip").innerHTML = `Round <strong>${round}</strong> of 6, from ${a[0]} to ${b[0]}. Score: <strong>${score}</strong>`;
+    document.getElementById("result").textContent = "Pick the route you would walk. The guardian will show what it crossed.";
+    document.querySelectorAll("button[data-r]").forEach(bt => bt.disabled = false);
+    drawOptions();
+    const all = options.flatMap(o => o.coords);
+    map.fitBounds(L.latLngBounds(all.map(([x, y]) => [y, x])), {padding: [30, 30]});
+  } catch (e) {
+    document.getElementById("result").textContent = "Could not load routes. Check your connection and try again.";
+  }
 }
-document.querySelectorAll("button[data-r]").forEach(b => b.addEventListener("click", () => {
-  if (picked !== -1) return;
-  picked = Number(b.dataset.r);
-  const sorted = routes.map(r => r.score).sort((a, b) => a - b);
-  const mine = routes[picked];
-  const best = sorted[0];
-  const gained = Math.max(0, 100 - mine.score) - Math.max(0, 100 - best);
-  score += Math.max(0, 100 - mine.score);
-  document.getElementById("score").textContent = score;
-  const verdict = mine.score === best
-    ? "This was the lowest-risk of the three routes. Good read."
-    : "Another route crossed fewer reported incidents. Next time, compare before you commit.";
-  document.getElementById("result").innerHTML =
-    `<div>Route ${picked + 1}: crossed ${mine.hot} high-incident cells out of ${mine.cells} (risk ${mine.score}/100). ${verdict}</div>` +
-    `<div class="guard" style="margin-top:8px">Guardian: Prefer the route with the fewest high-incident cells, and the one you can walk in lit, busy streets. Stay alert, and call 911 in an emergency.</div>`;
-  document.querySelectorAll("button[data-r]").forEach(x => x.disabled = true);
-  document.getElementById("next").disabled = false;
-  draw();
-}));
+document.querySelectorAll("button[data-r]").forEach(b => b.addEventListener("click", () => choose(Number(b.dataset.r))));
 document.getElementById("next").addEventListener("click", () => {
-  if (round >= 8) {
-    document.getElementById("result").innerHTML = `<strong>Finished.</strong> Your total is ${score} points across 8 rounds. Higher means you chose lower-risk routes. Refresh to play again.`;
+  if (round >= 6) {
+    document.getElementById("result").innerHTML = `<strong>Finished.</strong> Your total is ${score} points across 6 rounds. Higher means lower-risk routes. Refresh to play again.`;
     document.getElementById("next").disabled = true; return;
   }
   round += 1; newRound();
